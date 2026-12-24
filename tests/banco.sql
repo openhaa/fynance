@@ -6,6 +6,7 @@ create function auth.uid() returns uuid language sql stable as $$ select nullif(
 grant usage on schema auth, public to authenticated, anon;
 \i banco/001-base.sql
 \i banco/002-funcoes.sql
+\i banco/003-ajustes.sql
 create function pg_temp.igual(o text, a anyelement, b anyelement) returns void language plpgsql as $$
 begin if a is distinct from b then raise exception 'FALHOU %: % <> %', o, a, b; end if; raise notice 'ok %', o; end $$;
 create function pg_temp.falha(o text, q text) returns void language plpgsql as $$
@@ -70,6 +71,16 @@ select pg_temp.igual('convidada vê só o dela', (select string_agg(nome, ',') f
 select pg_temp.falha('mover lançamento para controle alheio', $$update public.gastos set controle_id='10000000-0000-0000-0000-000000000001'$$);
 select pg_temp.sou(1); select pg_temp.igual('gestor não vê o controle da prima', (select string_agg(nome, ',') from public.controles), 'Casa');
 select pg_temp.falha('ler convites', $$select * from private.convites$$);
+-- Diferença de centavos com nome parecido liga; juros ou taxa pedem conferência.
+insert into public.gastos (controle_id, data, local, descricao, valor_unitario, categoria) values
+  ('10000000-0000-0000-0000-000000000001', '2025-03-01', 'Zema Crédito', 'Parcela', 944.87, 'Dívidas'),
+  ('10000000-0000-0000-0000-000000000001', '2025-05-01', 'Consórcio Azul', 'Parcela', 455.35, 'Dívidas');
+insert into public.transacoes (controle_id, origem, id_externo, data, descricao, valor, tipo) values
+  ('10000000-0000-0000-0000-000000000001', 'extrato', 'perto1', '2025-03-06', 'Pix - ZEMA CREDITO SA', 944.86, 'gasto'),
+  ('10000000-0000-0000-0000-000000000001', 'extrato', 'perto2', '2025-05-02', 'Picpay*Naoinformado', 468.92, 'gasto');
+select public.cruzar('10000000-0000-0000-0000-000000000001');
+select pg_temp.igual('centavos com nome parecido liga', (select count(*) from public.gastos g join public.transacoes t on t.id = g.transacao_id where t.id_externo = 'perto1'), 1::bigint);
+select pg_temp.igual('taxa pede conferência', (select conferir from public.transacoes where id_externo = 'perto2'), true);
 reset role; set role anon;
 select pg_temp.falha('anônimo ler', $$select * from public.gastos$$);
 select pg_temp.falha('anônimo iniciar', $$select public.iniciar()$$);

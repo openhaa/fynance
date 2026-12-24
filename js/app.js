@@ -1,5 +1,5 @@
 import * as db from './dados.js';
-import { reais, dataBR, hojeISO, semAcento, numero, PAPEIS, podeLancar, podeEditar, lerNubank, lerPacote, resumo } from './regras.js';
+import { candidatos, reais, dataBR, hojeISO, semAcento, numero, PAPEIS, podeLancar, podeEditar, lerNubank, lerPacote, resumo } from './regras.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const app = $('#app'), janela = $('#janela');
@@ -210,17 +210,11 @@ function editar(tabela, l = null) {
 }
 
 function telaConferir() {
-  return [h('p', { class: 'fraco' }, 'Estes lançamentos da fatura ou do extrato têm mais de uma compra detalhada possível. Escolha a certa para não contar em dobro.'),
+  return [h('p', { class: 'fraco' }, 'Estes lançamentos da fatura ou do extrato podem ser uma compra que você já detalhou. Até você confirmar, os dois valores entram na soma. Escolha a certa para não contar em dobro.'),
     h('ul', { class: 'lista' }, E.transacoes.map((t) => {
-      const tabela = t.tipo === 'ganho' ? 'ganhos' : 'gastos', grupos = {};
-      const perto = E[tabela].filter((g) => !g.transacao_id && Math.abs(Date.parse(g.data) - Date.parse(t.data)) <= 3 * 864e5);
-      for (const g of perto) {
-        const v = Number(g.valor_total ?? g.valor);
-        if (v === Number(t.valor)) grupos[g.id] = { rotulo: `${dataBR(g.data)} · ${g.local} · ${g.descricao}`, ids: [g.id] };
-      }
-      const compras = {};
-      for (const g of perto) { const k = `${g.data}|${g.local}`; (compras[k] ||= []).push(g); }
-      for (const [k, gs] of Object.entries(compras)) if (gs.length > 1 && Math.abs(gs.reduce((s, g) => s + Number(g.valor_total ?? g.valor), 0) - t.valor) < 0.005) grupos[k] = { rotulo: `${dataBR(gs[0].data)} · ${gs[0].local} · ${gs.length} itens`, ids: gs.map((g) => g.id) };
+      const tabela = t.tipo === 'ganho' ? 'ganhos' : 'gastos';
+      const grupos = Object.fromEntries(candidatos(t, E[tabela]).map((g) => [g.ids[0] + g.ids.length, { ids: g.ids,
+        rotulo: `${dataBR(g.data)} · ${g.local} · ${g.ids.length > 1 ? `${g.ids.length} itens` : g.descricao} · ${reais(g.total)}` }]));
       const s = escolha('Corresponde a', 'g', [['', 'Nenhuma: é outra compra'], ...Object.entries(grupos).map(([k, g]) => [k, g.rotulo])]);
       return h('li', {}, h('div', { class: 'meio' }, `${t.descricao} · ${reais(t.valor)}`, h('small', {}, dataBR(t.data)), s),
         h('button', { onclick: (ev) => tentar(async () => {

@@ -37,13 +37,17 @@ export function lerCSV(texto) {
 }
 
 // Pagamento de fatura, dinheiro entre contas da própria pessoa e devolução não são gasto nem ganho.
+// O banco às vezes troca letras acentuadas por "?".
+const temNome = (d, nome) => new RegExp([...nome].map((c) => (/[a-z]/.test(c) ? `[${c}?]` : /\s/.test(c) ? '\\s+' : '.')).join('')).test(d);
 export function classificar(descricao, valor, nomeTitular = '') {
   const d = semAcento(descricao), nome = semAcento(nomeTitular).trim();
-  if (/pagamento da? fatura|pagamento recebido/.test(d)) return ['ignorar', 'Pagamento de fatura'];
+  if (/pagamento d[ae] fatura|pagamento recebido/.test(d)) return ['ignorar', 'Pagamento de fatura'];
   if (/^parcelamento de fatura/.test(d)) return ['ignorar', 'Fatura parcelada, compras já contadas'];
   if (/devolvid|estorno|reembolso/.test(d)) return ['ignorar', 'Devolução ou estorno'];
-  if (/aplicacao rdb|resgate rdb|resgate de? |aplicacao /.test(d)) return ['ignorar', 'Aplicação ou resgate'];
-  if (nome.length > 5 && /transfer|pix/.test(d) && d.includes(nome)) return ['ignorar', 'Entre contas próprias'];
+  if (/adicionado para pix no credito/.test(d)) return ['ignorar', 'Pix no crédito, contado na fatura'];
+  if (/deposito de emprestimo/.test(d)) return ['ignorar', 'Empréstimo recebido'];
+  if (/aplicacao rdb|resgate rdb|resgate de? |aplicacao |dinheiro guardado|reserva de ipo|venda de cripto|saldo nuinvest/.test(d)) return ['ignorar', 'Aplicação ou resgate'];
+  if (nome.length > 5 && /transfer|pix/.test(d) && temNome(d, nome)) return ['ignorar', 'Entre contas próprias'];
   return [valor < 0 ? 'gasto' : 'ganho', null];
 }
 
@@ -61,6 +65,21 @@ export function lerNubank(texto, titular) {
       const [tipo, motivo] = classificar(l[t], valor, titular);
       return { origem: 'extrato', id_externo: l[id], data: iso, descricao: l[t], valor: Math.abs(valor), tipo, motivo };
     });
+    // O estorno repete o identificador da saída original: anula as duas e separa os registros.
+    const porId = {};
+    for (const x of saida) (porId[x.id_externo] ||= []).push(x);
+    for (const grupo of Object.values(porId).filter((g) => g.length > 1)) {
+      const anula = grupo.some((x) => /^(estorno|debito em conta)/.test(semAcento(x.descricao)));
+      grupo.forEach((x, i) => {
+        if (anula && x.tipo !== 'ignorar') { x.tipo = 'ignorar'; x.motivo = 'Estornado'; }
+        if (i) x.id_externo += `|${i + 1}`;
+      });
+    }
+    // Pix no crédito: o dinheiro entra e sai da conta, e a despesa aparece na fatura.
+    for (const pix of saida.filter((x) => /^Pix no crédito/.test(x.motivo || ''))) {
+      const alvo = saida.find((x) => x.tipo === 'gasto' && x.valor === pix.valor && x.data === pix.data && /pix/.test(semAcento(x.descricao)));
+      if (alvo) { alvo.tipo = 'ignorar'; alvo.motivo = pix.motivo; }
+    }
     // Boleto ou transferência devolvida anula a saída original de mesmo valor.
     for (const dev of saida.filter((x) => /devolvid/.test(semAcento(x.descricao)))) {
       const alvo = saida.filter((x) => x.tipo === 'gasto' && x.valor === dev.valor && x.data <= dev.data && Date.parse(dev.data) - Date.parse(x.data) <= 5 * 864e5).pop();
@@ -114,4 +133,22 @@ export function resumo(movs, mes, hoje) {
     r.categorias[m.categoria] = (r.categorias[m.categoria] || 0) + v;
   }
   return r;
+}
+
+// Compras detalhadas que podem ser o lançamento genérico: valor igual em até 3 dias,
+// ou compra inteira com até 10% de diferença em até 10 dias. As mais próximas vêm primeiro.
+export function candidatos(t, linhas) {
+  const alvo = Number(t.valor), dias = (g) => Math.abs(Date.parse(g.data) - Date.parse(t.data)) / 864e5;
+  const valor = (g) => Number(g.valor_total ?? g.valor), saida = [], compras = {};
+  for (const g of linhas) {
+    if (g.transacao_id || dias(g) > 10) continue;
+    (compras[`${g.data}|${g.local}`] ||= []).push(g);
+  }
+  for (const gs of Object.values(compras)) {
+    const total = Math.round(gs.reduce((s, g) => s + valor(g), 0) * 100) / 100, um = gs[0];
+    const base = { data: um.data, local: um.local, dias: dias(um) };
+    if (Math.abs(total - alvo) <= alvo * 0.1) saida.push({ ...base, descricao: um.descricao, total, ids: gs.map((g) => g.id) });
+    if (gs.length > 1 && base.dias <= 3) for (const g of gs) if (Math.abs(valor(g) - alvo) < 0.005) saida.push({ ...base, descricao: g.descricao, total: valor(g), ids: [g.id] });
+  }
+  return saida.sort((a, b) => Math.abs(a.total - alvo) - Math.abs(b.total - alvo) || a.dias - b.dias).slice(0, 12);
 }
