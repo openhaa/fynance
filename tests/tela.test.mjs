@@ -4,7 +4,13 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 const tipos = { html: 'text/html', js: 'text/javascript', css: 'text/css', webp: 'image/webp', woff2: 'font/woff2', png: 'image/png', webmanifest: 'application/json' };
 const srv = http.createServer(async (q, r) => { try { const p = new URL(q.url, 'http://x').pathname; const f = p === '/' ? '/index.html' : p; const b = await readFile(new URL('..' + f, import.meta.url)); r.writeHead(200, { 'content-type': tipos[f.split('.').pop()] || 'text/plain' }); r.end(b); } catch { r.writeHead(404); r.end(); } }).listen(0);
 const url = `http://localhost:${srv.address().port}/`;
-const falso = (papel) => `window.supabase={createClient(){
+// Dryver falso: outro banco, com login próprio.
+const dryverFalso = `function dryverFalso(){ let dentro=!!localStorage.getItem('dryver-falso');
+ const D={painel_dados:[{colecao:'arquivo',id:'corridas_arquivo#0',dados:{rows:[{id:'a',app:'Uber',tipo:'UberX',km:3.1,data:'2026-01-01',inicio:'09:58',recebido:7.16}]}}],corridas:[],abastecimentos:[],despesas:[{id:'e',fonte:'site',data:'2026-01-02',tipo:'Estacionamento',descricao:'Bolsão',valor:10}]};
+ const q=(t)=>{const o={select:()=>o,eq:()=>o,order:()=>o,range:()=>o,then:(res)=>res({data:dentro?D[t]:[],error:null})};return o};
+ return {from:q,auth:{getSession:async()=>({data:{session:dentro?{}:null},error:null}),signOut:async()=>{dentro=false;localStorage.removeItem('dryver-falso');return {error:null}},signInWithPassword:async({password})=>password==='dryver'?(dentro=true,localStorage.setItem('dryver-falso','1'),{data:{},error:null}):{data:null,error:{message:'Invalid login credentials'}}}}}`;
+const falso = (papel) => `${dryverFalso}
+window.supabase={createClient(url){ if(url.includes('kjigtzybkiuretdvjzfr'))return dryverFalso();
  const u={id:'u1',email:'pessoa@exemplo.com'}; let logado=false, n=0; const c='c1';
  const hoje=new Date(), d=(x)=>{const y=new Date(hoje.getFullYear(),hoje.getMonth(),x);return y.getFullYear()+'-'+String(y.getMonth()+1).padStart(2,'0')+'-'+String(x).padStart(2,'0')};
  const T={controles:[{id:c,nome:'Casa'}],membros:[{controle_id:c,user_id:'u1',email:u.email,papel:'${papel}'},{controle_id:c,user_id:'u2',email:'outra@exemplo.com',papel:'${papel === 'dono' ? 'lancador' : 'dono'}'}],
@@ -17,7 +23,7 @@ const falso = (papel) => `window.supabase={createClient(){
   insert(x){op='i';v=x;return o},update(x){op='u';v=x;return o},delete(){op='d';return o},upsert(x){op='i';v=x;return o},
   then(res){let b=t==='movimentos'?mov():T[t]; if(op==='i'){const l=[].concat(v).map(x=>({id:'n'+(++n),...x,valor_total:x.valor_total??(x.quantidade*x.valor_unitario-(x.desconto_total||0))}));T[t].push(...l);return res({data:l,error:null})}
    let s=b.filter(x=>f.every(g=>g(x))); if(op==='u')s.forEach(x=>Object.assign(x,v)); if(op==='d')T[t]=b.filter(x=>!s.includes(x)); if(r)s=s.slice(r[0],r[1]+1); res({data:s,error:null})}};return o};
- return {from:q,rpc:async(nome,a)=>{R.push([nome,a]);return {data:nome==='iniciar'?{pode_criar:true,gestor:${papel === 'dono'}}:nome==='criar_convite'?'a'.repeat(64):nome==='cruzar'?0:null,error:null}},
+ return {from:q,rpc:async(nome,a)=>{R.push([nome,a]);return {data:nome==='iniciar'?{pode_criar:true,gestor:${papel === 'dono'}}:nome==='criar_convite'?'a'.repeat(64):nome==='cruzar'?0:nome==='coletar_dryver'?{ganhos:a.dados.ganhos.length,gastos:a.dados.gastos.length,atualizados:0,removidos:0}:null,error:null}},
  auth:{getSession:async()=>({data:{session:logado?{user:u}:null}}),signInWithPassword:async({password})=>password==='certa'?(logado=true,{data:{},error:null}):{data:null,error:{message:'Invalid login credentials'}},signOut:async()=>({}),onAuthStateChange(){}}}}};`;
 const nav = await chromium.launch(); const pasta = process.argv[2];
 async function abrir(papel, w) {
@@ -56,6 +62,14 @@ try {
   await p.waitForFunction(() => T.gastos.find((g) => g.id === 'g2').transacao_id === 't1');
   await aba(p, 'Importar'); await p.getByLabel('Arquivos').setInputFiles({ name: 'x.csv', mimeType: 'text/csv', buffer: Buffer.from('Data,Valor,Identificador,Descrição\n05/03/2020,-10.50,x1,Compra\n') });
   await p.locator('main').getByRole('button', { name: 'Importar' }).click(); await p.getByText('1 registros novos').waitFor();
+  if (pasta) await p.screenshot({ path: `${pasta}/dryver-entrar.png` });
+  await p.getByLabel('E-mail do Dryver').fill('pessoa@exemplo.com'); await p.getByLabel('Senha do Dryver').fill('errada'); await p.getByRole('button', { name: 'Conectar e coletar' }).click(); await p.getByText('E-mail ou senha do Dryver incorretos.').waitFor();
+  await p.getByLabel('Senha do Dryver').fill('dryver'); await p.getByRole('button', { name: 'Conectar e coletar' }).click(); await p.getByText('Dryver: 1 ganho novo, 1 gasto novo.').waitFor();
+  const enviado = await p.evaluate(() => R.find((r) => r[0] === 'coletar_dryver')[1]); assert.equal(enviado.controle, 'c1'); assert.equal(enviado.dados.ganhos[0].valor, 7.16); assert.equal(await p.evaluate(() => R.at(-1)[0]), 'cruzar');
+  if (pasta) await p.screenshot({ path: `${pasta}/dryver-conectado.png` });
+  await aba(p, 'Ganhos'); await p.getByRole('button', { name: 'Coletar do Dryver' }).click(); await p.waitForFunction(() => R.filter((r) => r[0] === 'coletar_dryver').length === 2); await p.getByRole('button', { name: 'Coletar do Dryver' }).waitFor();
+  if (pasta) { await p.waitForTimeout(4000); await p.screenshot({ path: `${pasta}/dryver-ganhos.png` }); await p.setViewportSize({ width: 1200, height: 800 }); await p.screenshot({ path: `${pasta}/dryver-ganhos-pc.png` }); await p.setViewportSize({ width: 390, height: 800 }); }
+  await aba(p, 'Importar'); await p.getByRole('button', { name: 'Desconectar' }).click(); await p.getByLabel('E-mail do Dryver').waitFor();
   await aba(p, 'Pessoas'); if (pasta) await p.screenshot({ path: `${pasta}/pessoas.png`, fullPage: true });
   await p.getByRole('button', { name: 'Gerar convite', exact: true }).click(); assert.match(await p.getByLabel('Link do convite').inputValue(), /#convite=a{64}$/);
   await p.getByRole('button', { name: 'Fechar' }).click();

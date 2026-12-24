@@ -2,6 +2,7 @@ import * as db from './dados.js';
 import { h, icone, botaoIcone, marca, seletorTema, nomeMes, somaMes } from './ui.js';
 import { telaResumo } from './tela-resumo.js';
 import { telaMetricas } from './tela-metricas.js';
+import * as dryver from './dryver.js';
 import { candidatos, reais, dataBR, hojeISO, semAcento, numero, PAPEIS, podeLancar, podeEditar, lerNubank, lerPacote } from './regras.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -149,7 +150,7 @@ function seletorMes(mes, comTodos = false) {
     h('button', { class: 'qual', 'data-foco': 'mes-qual', 'aria-haspopup': 'dialog', onclick: abrirGrade }, icone('calendario'), mes ? nomeMes(mes) : 'Todos os meses'),
     mes ? botaoIcone('depois', 'Próximo mês', () => mudarMes(somaMes(base, 1)), { 'data-foco': 'mes-depois' }) : null);
 }
-const sair = () => tentar(async () => { await db.sair(); location.reload(); });
+const sair = () => tentar(async () => { await dryver.desconectar(); await db.sair(); location.reload(); });
 const formNovoControle = () => formulario(async (d) => {
   const id = await db.rpc('criar_controle', { nome: d.nome });
   localStorage.setItem('fynance-controle', id); janela.close(); await abrir();
@@ -185,7 +186,7 @@ function telaLista(tabela) {
         E.busca && E.mes && h('button', { onclick: () => mudarMes('') }, 'Buscar em todos os meses'))]));
   };
   pintar();
-  return [cabecalho(gasto ? 'Gastos' : 'Ganhos', seletorMes(E.mes, true), podeLancar(E.papel) && h('button', { class: `forte${gasto ? ' so-largo' : ''}`, onclick: () => editar(tabela) }, icone('mais'), gasto ? 'Lançar gasto' : 'Lançar ganho')),
+  return [cabecalho(gasto ? 'Gastos' : 'Ganhos', seletorMes(E.mes, true), !gasto && botaoDryver('Coletar do Dryver'), podeLancar(E.papel) && h('button', { class: `forte${gasto ? ' so-largo' : ''}`, onclick: () => editar(tabela) }, icone('mais'), gasto ? 'Lançar gasto' : 'Lançar ganho')),
     h('label', { class: 'busca' }, h('span', { class: 'so-leitor' }, 'Buscar'), icone('buscar'), h('input', { type: 'search', value: E.busca, placeholder: 'Item, local ou categoria', oninput: (ev) => { E.busca = ev.target.value; E.limite = 60; pintar(); } })), linhasEl];
 }
 
@@ -250,10 +251,36 @@ function telaConferir() {
     }))];
 }
 
+// ---------- Dryver ----------
+async function coletarDryver(botao) {
+  await tentar(async () => {
+    const controle = E.atual.id, rotulo = botao.lastChild, antes = rotulo.textContent, passo = (t) => { rotulo.textContent = t; };
+    try {
+      passo('Lendo o Dryver…'); const dados = await dryver.buscar();
+      passo('Gravando…'); const r = await db.rpc('coletar_dryver', { controle, dados });
+      passo('Cruzando…'); await db.rpc('cruzar', { controle });
+      if (E.atual.id === controle) await recarregar();
+      const mudou = [[r.ganhos, 'ganho novo', 'ganhos novos'], [r.gastos, 'gasto novo', 'gastos novos'], [r.atualizados, 'atualizado', 'atualizados'], [r.removidos, 'removido', 'removidos']].filter(([n]) => n).map(([n, um, varios]) => `${n} ${n === 1 ? um : varios}`);
+      avisar(mudou.length ? `Dryver: ${mudou.join(', ')}.` : 'Dryver: nada novo desde a última coleta.');
+    } finally { passo(antes); if (!dryver.ligadoA(controle)) desenhar(); }
+  }, botao);
+}
+const botaoDryver = (texto, classe) => podeEditar(E.papel) && dryver.ligadoA(E.atual.id) && h('button', { type: 'button', class: classe, 'data-foco': 'dryver', onclick: (ev) => coletarDryver(ev.currentTarget) }, icone('coletar'), h('span', {}, texto));
+function painelDryver() {
+  const explica = h('p', { class: 'fraco' }, 'Traz corridas, combustível, pedágios e despesas do carro. Repetir não duplica. Para corrigir um desses registros, corrija no Dryver e colete de novo.');
+  if (dryver.ligadoA(E.atual.id)) return h('section', { class: 'painel estreito' }, h('h2', {}, 'Dryver'), explica, h('div', { class: 'acoes' }, botaoDryver('Coletar agora', 'forte'),
+    h('button', { type: 'button', class: 'link', onclick: (ev) => tentar(async () => { await dryver.desconectar(); desenhar(); }, ev.currentTarget) }, 'Desconectar')));
+  return h('section', { class: 'painel estreito' }, h('h2', {}, 'Dryver'), explica,
+    h('p', { class: 'fraco' }, `Entre uma vez com o seu usuário do Dryver. Os dados vão só para o controle ${E.atual.nome}.`),
+    formulario(async (d) => { await dryver.conectar(E.atual.id, d.email, d.senha); desenhar(); await coletarDryver($('[data-foco="dryver"]')); },
+      campo('E-mail do Dryver', 'email', { type: 'email', required: true, autocomplete: 'section-dryver username' }),
+      campo('Senha do Dryver', 'senha', { type: 'password', required: true, autocomplete: 'section-dryver current-password' }), enviarBtn('Conectar e coletar')));
+}
+
 function telaImportar() {
   const andamento = h('p', { class: 'fraco', role: 'status' });
   const nomes = h('span', { class: 'fraco' }, 'CSV do Nubank ou pacote do Fynance (.json)');
-  return [cabecalho('Importar'), h('section', { class: 'painel estreito' },
+  return [cabecalho('Importar'), painelDryver(), h('section', { class: 'painel estreito' },
     h('p', { class: 'fraco' }, 'Aceita o CSV do extrato ou da fatura do Nubank e o pacote de importação do Fynance. Repetir o mesmo arquivo não duplica nada.'),
     formulario(async (d, f) => {
       const arquivos = [...f.elements.arquivo.files]; let novas = 0;
