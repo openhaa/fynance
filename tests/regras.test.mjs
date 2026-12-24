@@ -1,5 +1,5 @@
 import test from 'node:test'; import a from 'node:assert/strict';
-import { numero, lerNubank, classificar, lerPacote, resumo } from '../js/regras.js';
+import { numero, lerNubank, classificar, lerPacote, resumo, porMes } from '../js/regras.js';
 test('números brasileiros', () => { a.equal(numero('R$ 1.234,56'), 1234.56); a.equal(numero('0,206'), 0.206); a.equal(numero('12.5'), 12.5); a.equal(numero('abc'), null); a.equal(numero(''), null); });
 test('extrato Nubank', () => {
   const r = lerNubank('Data,Valor,Identificador,Descrição\n05/03/2020,-10.50,x1,"Compra, débito"\n05/03/2020,-900.00,x2,Pagamento da fatura - Cartão\n06/03/2020,300.00,x3,Transferência Recebida - Maria Exemplo - 1\n06/03/2020,-44.32,x4,Pagamento de boleto efetuado - Banco\n07/03/2020,44.32,x5,Pagamento de boleto devolvido - Banco\n', 'Maria Exemplo');
@@ -35,4 +35,10 @@ test('candidatos: inclui compra inteira parecida e ordena pela diferença', asyn
     g('a', '2021-07-01', 'Consórcio', 96), g('b', '2021-07-05', 'Feira', 60), g('c', '2021-07-05', 'Feira', 40),
     g('d', '2021-07-06', 'Longe', 80), g('e', '2021-07-20', 'Tarde', 100), g('f', '2021-07-06', 'Ligado', 100, { transacao_id: 'x' })]);
   a.deepEqual(r.map((x) => x.ids), [['b', 'c'], ['a']]);
+});
+
+test('ganhos e gastos por mês, sem o que ainda vai vencer', () => {
+  const m = (data, natureza, valor) => ({ data, natureza, valor });
+  a.deepEqual(porMes([m('2026-01-05', 'gasto', '10.5'), m('2026-01-09', 'gasto', 2), m('2026-02-01', 'ganho', 100), m('2026-02-20', 'gasto', 9)], '2026-02-10'),
+    { '2026-01': { ganhos: 0, gastos: 12.5 }, '2026-02': { ganhos: 100, gastos: 0 } });
 });

@@ -1,4 +1,5 @@
 // Aba Métricas: rankings do período e histórico de preço de cada item.
+import { h, icone, botaoIcone, barra } from './ui.js';
 import { reais, dataBR, hojeISO, semAcento } from './regras.js';
 import { PERIODOS, intervalo, vizinho, compras, metricas, historico, catalogo, apelidos, chaveItem } from './metricas.js';
 
@@ -19,16 +20,15 @@ function rotulo(tipo, ref) {
   return `${dataBR(ini)} a ${dataBR(fim)}`;
 }
 
-export function telaMetricas(E, { h, desenhar, abrirJanela }) {
+export function telaMetricas(E, { cabecalho, desenhar, abrirJanela }) {
   const hoje = hojeISO(), { compras: todas, nomes } = base(E), [ini, fim] = intervalo(V.tipo, V.ref);
   const m = metricas(todas, E.movs, { ini, fim, hoje, contas: V.contas, nomes });
-  const abrirItem = (chave) => { const r = historico(todas, chave, hoje); if (r) abrirJanela(r.nome, detalhe(r, h)); };
+  const abrirItem = (chave) => { const r = historico(todas, chave, hoje); if (r) abrirJanela(r.nome, detalhe(r)); };
   const vazio = (t) => h('p', { class: 'fraco' }, t);
   const barras = (linhas, valor, texto, abrir) => {
     const topo = Math.max(...linhas.map(valor));
     return h('ol', { class: 'ranking' }, linhas.map((l) => {
-      const barra = h('span', { class: 'marca' }); barra.style.width = `${Math.max(2, (valor(l) / topo) * 100)}%`;
-      const [nome, detalheTxt, v] = texto(l), miolo = [h('span', { class: 'nome' }, nome), h('span', { class: 'valor' }, v), h('span', { class: 'trilho' }, barra), h('small', {}, detalheTxt)];
+      const [nome, detalheTxt, v] = texto(l), miolo = [h('span', { class: 'nome' }, nome), h('span', { class: 'valor' }, v), h('small', {}, detalheTxt.map((d) => h('span', {}, d))), barra(valor(l) / topo)];
       return h('li', {}, abrir ? h('button', { onclick: () => abrir(l) }, ...miolo) : h('div', {}, ...miolo));
     }));
   };
@@ -38,48 +38,49 @@ export function telaMetricas(E, { h, desenhar, abrirJanela }) {
   const pintar = () => {
     const q = semAcento(V.busca).trim().split(/\s+/).filter(Boolean);
     const lista = cat.filter((i) => (V.contas || !i.conta || q.length) && q.every((p) => semAcento(i.nome).includes(p)));
-    achados.replaceChildren(lista.length ? h('ul', { class: 'lista' }, lista.slice(0, q.length ? 40 : 8).map((i) => h('li', {}, h('span', { class: 'meio' }, i.nome, h('small', {}, `${vezes(i.vezes)} · menor ${reais(i.min)} · maior ${reais(i.max)}${porMedida(i.medida)}`)),
+    achados.replaceChildren(lista.length ? h('ul', { class: 'lista' }, lista.slice(0, q.length ? 40 : 8).map((i) => h('li', {}, h('span', { class: 'meio' }, i.nome, h('small', {}, h('span', {}, vezes(i.vezes)), h('span', {}, i.min === i.max ? `${reais(i.min)}${porMedida(i.medida)}` : `de ${reais(i.min)} a ${reais(i.max)}${porMedida(i.medida)}`))),
       h('button', { 'aria-label': `Ver preços de ${i.nome}`, onclick: () => abrirItem(i.chave) }, 'Ver preços')))) : vazio('Nenhum item com esse nome.'));
   };
   pintar();
 
   return [
-    h('div', { class: 'barra' },
-      h('label', {}, 'Período', (() => { const s = h('select', { onchange: (ev) => { V.tipo = ev.target.value; V.ref = hoje; desenhar(); } }, PERIODOS.map(([v, t]) => h('option', { value: v }, t))); s.value = V.tipo; return s; })()),
-      h('label', { class: 'marcar' }, h('input', { type: 'checkbox', checked: V.contas, onchange: (ev) => { V.contas = ev.target.checked; desenhar(); } }), 'Incluir contas e assinaturas')),
-    h('div', { class: 'passo' },
-      V.tipo !== 'tudo' && h('button', { 'aria-label': 'Período anterior', onclick: () => { V.ref = vizinho(V.tipo, V.ref, -1); desenhar(); } }, '‹'),
-      h('h2', { 'aria-live': 'polite' }, rotulo(V.tipo, V.ref)),
-      V.tipo !== 'tudo' && h('button', { 'aria-label': 'Próximo período', disabled: fim >= hoje, onclick: () => { V.ref = vizinho(V.tipo, V.ref, 1); desenhar(); } }, '›')),
-    h('div', { class: 'colunas' },
-      h('section', {}, h('h2', {}, 'Itens mais caros'), m.caros.length
-        ? barras(m.caros, (i) => i.preco, (i) => [i.descricao, `${i.local} · ${dataBR(i.data)}${i.parcelas > 1 ? ` · ${i.parcelas} parcelas` : ''}`, reais(i.preco)], (i) => abrirItem(chaveItem(i)))
+    cabecalho('Métricas', h('div', { class: 'segmentos', role: 'group', 'aria-label': 'Período' }, PERIODOS.map(([v, t]) => h('button', { 'data-foco': `per-${v}`, 'aria-pressed': String(v === V.tipo), onclick: () => { V.tipo = v; V.ref = hoje; desenhar(); } }, t)))),
+    h('div', { class: 'filtros' },
+      h('div', { class: 'passo' },
+        V.tipo !== 'tudo' && botaoIcone('antes', 'Período anterior', () => { V.ref = vizinho(V.tipo, V.ref, -1); desenhar(); }, { 'data-foco': 'per-antes' }),
+        h('span', { class: 'qual', 'aria-live': 'polite' }, rotulo(V.tipo, V.ref)),
+        V.tipo !== 'tudo' && botaoIcone('depois', 'Próximo período', () => { V.ref = vizinho(V.tipo, V.ref, 1); desenhar(); }, { 'data-foco': 'per-depois', disabled: fim >= hoje })),
+      h('label', { class: 'marcar' }, h('input', { type: 'checkbox', checked: V.contas, 'data-foco': 'per-contas', onchange: (ev) => { V.contas = ev.target.checked; desenhar(); } }), 'Incluir contas e assinaturas')),
+    h('div', { class: 'duas metricas' }, h('div', { class: 'pilha' },
+      h('section', { class: 'painel' }, h('h2', {}, 'Itens mais comprados'), m.comprados.length
+        ? barras(m.comprados, (i) => i.vezes, (i) => [i.nome, [`${num(i.qtd)} ${i.medida}`, reais(i.total)], vezes(i.vezes)], (i) => abrirItem(i.chave))
         : vazio('Nenhum item detalhado neste período.')),
-      h('section', {}, h('h2', {}, 'Itens mais comprados'), m.comprados.length
-        ? barras(m.comprados, (i) => i.vezes, (i) => [i.nome, `${num(i.qtd)} ${i.medida} · ${reais(i.total)}`, vezes(i.vezes)], (i) => abrirItem(i.chave))
+      h('section', { class: 'painel' }, h('h2', {}, 'Preço de cada item'), h('p', { class: 'fraco' }, 'Em todo o histórico, seja qual for o período acima.'),
+        h('label', { class: 'busca' }, h('span', { class: 'so-leitor' }, 'Buscar item'), icone('buscar'), h('input', { type: 'search', value: V.busca, placeholder: 'Pão, arroz, leite…', oninput: (ev) => { V.busca = ev.target.value; pintar(); } })), achados)),
+      h('div', { class: 'pilha' },
+      h('section', { class: 'painel' }, h('h2', {}, 'Itens mais caros'), m.caros.length
+        ? barras(m.caros, (i) => i.preco, (i) => [i.descricao, [i.local, dataBR(i.data), ...(i.parcelas > 1 ? [`${i.parcelas} parcelas`] : [])], reais(i.preco)], (i) => abrirItem(chaveItem(i)))
         : vazio('Nenhum item detalhado neste período.')),
-      h('section', {}, h('h2', {}, 'Locais mais frequentes'), m.locais.length
-        ? barras(m.locais, (l) => l.vezes, (l) => [l.nome, reais(l.total), `${l.vezes} ${l.vezes === 1 ? 'dia' : 'dias'}`])
-        : vazio('Nenhuma compra neste período.'), vazio('Inclui a fatura e o extrato, mesmo sem os itens.'))),
-    h('section', {}, h('h2', {}, 'Preço de cada item, em todo o histórico'),
-      h('label', {}, 'Buscar item', h('input', { type: 'search', value: V.busca, placeholder: 'Pão, arroz, leite…', oninput: (ev) => { V.busca = ev.target.value; pintar(); } })), achados)];
+      h('section', { class: 'painel' }, h('h2', {}, 'Locais mais frequentes'), m.locais.length
+        ? barras(m.locais, (l) => l.vezes, (l) => [l.nome, [reais(l.total)], `${l.vezes} ${l.vezes === 1 ? 'dia' : 'dias'}`])
+        : vazio('Nenhuma compra neste período.'), h('p', { class: 'fraco nota' }, 'Inclui a fatura e o extrato, mesmo sem os itens.'))))];
 }
 
-function detalhe(r, h) {
+function detalhe(r) {
   const med = porMedida(r.medida), var0 = r.pontos[0].preco, dif = ((r.ultimo.preco - var0) / var0) * 100;
   const onde = (p) => h('small', {}, `${p.local}, ${dataBR(p.data)}`);
   return [
     h('div', { class: 'numeros' }, h('div', {}, `Menor preço${med}`, h('b', { class: 'verde' }, reais(r.menor.preco)), onde(r.menor)),
       h('div', {}, `Maior preço${med}`, h('b', {}, reais(r.maior.preco)), onde(r.maior)), h('div', {}, `Preço médio${med}`, h('b', {}, reais(r.medio)), h('small', {}, vezes(r.pontos.length)))),
-    r.pontos.length > 1 && h('section', {}, h('h3', {}, 'Evolução do preço'), h('p', { class: 'fraco' }, `Da primeira à última compra: ${dif > 0 ? '+' : ''}${num(Math.round(dif * 10) / 10)}%`), linha(r, h)),
+    r.pontos.length > 1 && h('section', {}, h('h3', {}, 'Evolução do preço'), h('p', { class: 'fraco' }, `Da primeira à última compra: ${dif > 0 ? '+' : ''}${num(Math.round(dif * 10) / 10)}%`), linha(r)),
     r.mercados.length > 1 && h('section', {}, h('h3', {}, 'Comparação entre mercados'), h('p', { class: 'fraco' }, 'Do menor para o maior preço médio. Compras de épocas diferentes incluem a inflação.'),
       h('div', { class: 'rolar' }, h('table', {}, h('thead', {}, h('tr', {}, ['Local', 'Médio', 'Último', 'Data'].map((t) => h('th', { scope: 'col' }, t)))),
         h('tbody', {}, r.mercados.map((m) => h('tr', {}, h('th', { scope: 'row' }, m.nome, h('small', {}, ` ${m.vezes}x`)), h('td', {}, reais(m.medio)), h('td', {}, reais(m.ultimo)), h('td', {}, dataBR(m.data)))))))),
-    h('details', {}, h('summary', {}, `Todas as compras (${r.pontos.length})`), h('ul', { class: 'lista' }, [...r.pontos].reverse().map((p) => h('li', {}, h('span', { class: 'meio' }, p.local, h('small', {}, `${dataBR(p.data)} · ${num(p.qtd)} ${p.medida}`)), h('span', { class: 'valor' }, reais(p.preco))))))];
+    h('details', {}, h('summary', {}, `Todas as compras (${r.pontos.length})`), h('ul', { class: 'lista' }, [...r.pontos].reverse().map((p) => h('li', {}, h('span', { class: 'meio' }, p.local, h('small', {}, h('span', {}, dataBR(p.data)), h('span', {}, `${num(p.qtd)} ${p.medida}`))), h('span', { class: 'valor' }, reais(p.preco))))))];
 }
 
 // Linha do preço no tempo, com leitura do ponto mais próximo por toque, mouse ou setas.
-function linha(r, h) {
+function linha(r) {
   const NS = 'http://www.w3.org/2000/svg', L = 340, A = 190, m = { e: 48, d: 14, c: 12, b: 26 };
   const s = (tag, at, texto) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(at)) e.setAttribute(k, v); if (texto) e.textContent = texto; return e; };
   const t = r.pontos.map((p) => Date.parse(p.data)), t0 = t[0], dt = t.at(-1) - t0 || 1;
@@ -88,8 +89,8 @@ function linha(r, h) {
   const svg = s('svg', { viewBox: `0 0 ${L} ${A}`, class: 'grafico', role: 'img', tabindex: 0, 'aria-label': `Preço de ${r.nome}: ${r.pontos.length} compras, de ${reais(r.pontos[0].preco)} a ${reais(r.ultimo.preco)}. A lista completa está abaixo.` });
   for (let i = 0; i <= 4; i++) svg.append(s('line', { x1: m.e, x2: L - m.d, y1: y(i * passo), y2: y(i * passo), class: 'grade' }), s('text', { x: m.e - 8, y: y(i * passo) + 4, 'text-anchor': 'end' }, (i * passo).toLocaleString('pt-BR', { minimumFractionDigits: passo < 1 || passo % 1 ? 2 : 0 })));
   svg.append(s('text', { x: m.e, y: A - 6 }, dataBR(r.pontos[0].data)), s('text', { x: L - m.d, y: A - 6, 'text-anchor': 'end' }, dataBR(r.ultimo.data)),
-    s('path', { d: r.pontos.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(p.preco).toFixed(1)}`).join(''), class: 'linha' }));
-  r.pontos.forEach((p, i) => svg.append(s('circle', { cx: x(i), cy: y(p.preco), r: 4, class: 'ponto' })));
+    s('path', { d: r.pontos.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(p.preco).toFixed(1)}`).join(''), class: 'traco' }));
+  r.pontos.forEach((p, i) => svg.append(s('circle', { cx: x(i), cy: y(p.preco), r: r.pontos.length > 40 ? 2 : 4, class: r.pontos.length > 40 ? 'ponto miudo' : 'ponto' })));
   const mira = s('line', { y1: m.c, y2: A - m.b, class: 'mira', visibility: 'hidden' }), foco = s('circle', { r: 6, class: 'ponto foco', visibility: 'hidden' });
   svg.append(mira, foco);
   const leitura = h('p', { class: 'leitura', role: 'status' }); let atual = r.pontos.length - 1;
