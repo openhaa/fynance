@@ -9,6 +9,7 @@ grant usage on schema auth, public to authenticated, anon;
 \i banco/003-ajustes.sql
 \i banco/004-valor-minimo.sql
 \i banco/005-dryver.sql
+\i banco/006-pix-de-passageiros.sql
 create function pg_temp.igual(o text, a anyelement, b anyelement) returns void language plpgsql as $$
 begin if a is distinct from b then raise exception 'FALHOU %: % <> %', o, a, b; end if; raise notice 'ok %', o; end $$;
 create function pg_temp.falha(o text, q text) returns void language plpgsql as $$
@@ -110,6 +111,19 @@ select pg_temp.falha('coleta vazia', $$select public.coletar_dryver(c, pg_temp.d
 select pg_temp.falha('coleta pela metade', $$select public.coletar_dryver(c, pg_temp.dry(jsonb_build_array(pg_temp.corrida('r1', '2024-02-01', 8)), '[]')) from d$$);
 select pg_temp.igual('nada foi apagado', (select count(*) from public.ganhos where fonte = 'dryver'), 2::bigint);
 
+-- Pix de passageiro com outro valor e combustível pago em partes. Em 10/03 há duas corridas pagas na mão; em 11/03, nenhuma.
+insert into public.transacoes (controle_id, origem, id_externo, data, descricao, valor, tipo, revisado) select c, v.* from d, (values
+  ('extrato', 'pp1', '2024-03-10'::date, 'Transferência recebida pelo Pix - Ana - 1', 13.56, 'ganho', false), ('extrato', 'pp2', '2024-03-10', 'Transferência Recebida - Bia - 2', 60.01, 'ganho', false),
+  ('extrato', 'pp3', '2024-03-11', 'Transferência Recebida - Caio - 3', 12, 'ganho', false), ('extrato', 'pp4', '2024-03-10', 'Transferência Recebida - Davi - 4', 14, 'ganho', true),
+  ('extrato', 'pp5', '2024-03-10', 'Transferência Recebida - Eva - 5', 11, 'ganho', false), ('extrato', 'pp6', '2024-03-11', 'Transferência Recebida - Eva - 5', 11, 'ganho', false), ('extrato', 'pp7', '2024-03-12', 'Transferência Recebida - Eva - 5', 11, 'ganho', false),
+  ('fatura', 'pc1', '2024-03-13', 'Auto Posto Tigre', 60.90, 'gasto', false), ('fatura', 'pc2', '2024-03-16', 'Auto Posto Tigre', 50, 'gasto', false), ('fatura', 'pc3', '2024-03-20', 'Auto Posto Tigre', 18.70, 'gasto', false)) v;
+select public.coletar_dryver(c, pg_temp.dry(j -> 'ganhos' || jsonb_build_array(pg_temp.corrida('r3', '2024-03-10', 9, 15), pg_temp.corrida('r4', '2024-03-10', 12, 20)), j -> 'gastos' || jsonb_build_array(
+  pg_temp.carro('c1', '2024-03-12', 75.90, 'Combustível') || '{"local":"Auto Posto Tigre De Itu"}', pg_temp.carro('c2', '2024-03-15', 110, 'Combustível') || '{"local":"Auto Posto Tigre De Itu"}', pg_temp.carro('c3', '2024-03-19', 40, 'Combustível') || '{"local":"Auto Posto Tigre De Itu"}'))) from d;
+select public.cruzar(c) from d;
+select pg_temp.igual('só o Pix de passageiro sai da soma', (select string_agg(id_externo, ',' order by id_externo) from public.transacoes where motivo = 'Pix de passageiro, corrida já contada'), 'pp1');
+select public.cruzar(c) from d;
+select pg_temp.igual('cruzar de novo dá o mesmo', (select string_agg(id_externo, ',' order by id_externo) from public.transacoes where motivo = 'Pix de passageiro, corrida já contada'), 'pp1');
+select pg_temp.igual('combustível pago em partes liga pelos centavos', (select string_agg(g.id_externo || '=' || t.id_externo, ',') from public.gastos g join public.transacoes t on t.id = g.transacao_id where t.id_externo like 'pc%'), 'c1=pc1');
 select pg_temp.sou(2); select pg_temp.falha('lançador coletar', $$select public.coletar_dryver('10000000-0000-0000-0000-000000000001', '{"ganhos":[],"gastos":[]}')$$);
 select pg_temp.sou(5); select pg_temp.falha('estranho coletar', $$select public.coletar_dryver('10000000-0000-0000-0000-000000000001', '{"ganhos":[],"gastos":[]}')$$);
 reset role; set role anon;
