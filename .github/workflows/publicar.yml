@@ -18,7 +18,7 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
-      - run: node --test tests/regras.test.mjs
+      - run: node --test tests/regras.test.mjs tests/metricas.test.mjs
       - name: Separar só os arquivos do site
         run: |
           mkdir _site

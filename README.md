@@ -11,7 +11,7 @@ Extratos e faturas entram como transações genéricas. Quando a compra detalhad
 Se houver mais de uma compra possível, o lançamento vai para **Conferir**.
 
 ## Testes
-- `node --test tests/regras.test.mjs`
+- `node --test tests/regras.test.mjs tests/metricas.test.mjs`
 - `node tests/tela.test.mjs` (precisa do Playwright)
 - `psql -f tests/banco.sql` em um Postgres 16 vazio e descartável
 
