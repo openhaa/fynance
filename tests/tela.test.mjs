@@ -1,7 +1,7 @@
 // Percorre as telas com um Supabase falso em memória. Uso: node tests/tela.test.mjs [pasta-de-imagens]
 import { createRequire } from 'node:module'; import http from 'node:http'; import { readFile } from 'node:fs/promises'; import assert from 'node:assert/strict';
 const { chromium } = createRequire(import.meta.url)('playwright');
-const tipos = { html: 'text/html', js: 'text/javascript', css: 'text/css', png: 'image/png', webmanifest: 'application/json' };
+const tipos = { html: 'text/html', js: 'text/javascript', css: 'text/css', webp: 'image/webp', woff2: 'font/woff2', png: 'image/png', webmanifest: 'application/json' };
 const srv = http.createServer(async (q, r) => { try { const p = new URL(q.url, 'http://x').pathname; const f = p === '/' ? '/index.html' : p; const b = await readFile(new URL('..' + f, import.meta.url)); r.writeHead(200, { 'content-type': tipos[f.split('.').pop()] || 'text/plain' }); r.end(b); } catch { r.writeHead(404); r.end(); } }).listen(0);
 const url = `http://localhost:${srv.address().port}/`;
 const falso = (papel) => `window.supabase={createClient(){
@@ -29,7 +29,12 @@ async function abrir(papel, w) {
   await pg.getByLabel('Senha').fill('certa'); await pg.getByRole('button', { name: 'Entrar' }).click(); await pg.getByRole('button', { name: 'Resumo' }).waitFor();
   return [pg, erros];
 }
-const aba = (pg, n) => pg.getByRole('navigation').getByRole('button', { name: n }).click();
+// No celular, as abas menos usadas ficam em "Mais".
+const aba = async (pg, n) => {
+  const nav = pg.getByRole('navigation'), direto = nav.getByRole('button', { name: n });
+  if (await direto.count()) return direto.click();
+  await nav.getByRole('button', { name: 'Mais' }).click(); await pg.locator('.mais-opcoes').getByRole('button', { name: n }).click();
+};
 try {
   const [p, e] = await abrir('dono', 390);
   await p.getByText('sem os itens').waitFor(); if (pasta) await p.screenshot({ path: `${pasta}/resumo.png` });
@@ -43,7 +48,7 @@ try {
   assert.equal(await p.evaluate(() => T.gastos.at(-1).quantidade), 0.5); assert.ok(await p.evaluate(() => R.some((r) => r[0] === 'cruzar')));
   await p.getByRole('button', { name: /Editar Arroz/ }).click(); await p.getByRole('button', { name: 'Apagar' }).click(); await p.getByRole('button', { name: 'Apagar de vez?' }).click();
   await p.waitForFunction(() => !T.gastos.some((g) => g.id === 'g1'));
-  await aba(p, 'Métricas'); await p.locator('main select').first().selectOption('tudo'); await p.getByText('Itens mais comprados').waitFor();
+  await aba(p, 'Métricas'); await p.getByRole('button', { name: 'Vida toda' }).click(); await p.getByText('Itens mais comprados').waitFor();
   await p.locator('.ranking').first().getByRole('button').first().click(); await p.getByText('Menor preço').waitFor(); await p.getByRole('button', { name: 'Fechar' }).click();
   await p.getByLabel('Buscar item').fill('pao'); await p.getByRole('button', { name: 'Ver preços de Pão' }).click(); await p.getByText('Evolução do preço').waitFor();
   await p.locator('svg.grafico').focus(); await p.keyboard.press('ArrowLeft'); assert.match(await p.locator('.leitura').innerText(), /R\$/); await p.getByRole('button', { name: 'Fechar' }).click();

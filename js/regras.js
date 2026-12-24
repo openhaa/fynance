@@ -152,3 +152,14 @@ export function candidatos(t, linhas) {
   }
   return saida.sort((a, b) => Math.abs(a.total - alvo) - Math.abs(b.total - alvo) || a.dias - b.dias).slice(0, 12);
 }
+
+// Ganhos e gastos já realizados de cada mês, para o gráfico do Resumo.
+export function porMes(movs, hoje) {
+  const r = {};
+  for (const m of movs) {
+    if (m.data > hoje) continue;
+    const l = r[m.data.slice(0, 7)] ||= { ganhos: 0, gastos: 0 };
+    l[m.natureza === 'ganho' ? 'ganhos' : 'gastos'] += Number(m.valor);
+  }
+  return r;
+}
