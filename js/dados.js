@@ -1,0 +1,61 @@
+// Acesso ao Supabase. As permissões são garantidas pelo banco (banco/*.sql), não por este arquivo.
+const cfg = window.CONFIG_SITE;
+const sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseKey, {
+  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
+});
+
+function traduz(e) {
+  const m = String(e?.message || e);
+  const t = [
+    [/Invalid login/i, 'E-mail ou senha incorretos.'],
+    [/Email not confirmed/i, 'Confirme o seu e-mail pelo link que enviamos.'],
+    [/already registered/i, 'Este e-mail já tem conta. Use Entrar.'],
+    [/rate limit|security purposes/i, 'Muitas tentativas. Aguarde alguns minutos.'],
+    [/not authorized/i, 'O envio de e-mails ainda não está liberado para este endereço. Avise quem administra o site.'],
+    [/at least (\d+) char|weak/i, 'Use uma senha mais longa, com letras e números.'],
+    [/Failed to fetch|NetworkError|Load failed/i, 'Sem conexão com a internet.'],
+    [/row-level security|permission denied/i, 'Seu acesso não permite esta ação.'],
+    [/check constraint/i, 'Há um valor fora do permitido. Confira os campos.'],
+  ].find(([r]) => r.test(m));
+  return new Error(t ? t[1] : m);
+}
+async function ok(p) { const { data, error } = await p; if (error) throw traduz(error); return data; }
+const volta = () => location.origin + location.pathname;
+
+export const sessao = async () => (await ok(sb.auth.getSession())).session?.user || null;
+export const entrar = (email, password) => ok(sb.auth.signInWithPassword({ email, password }));
+export const cadastrar = (email, password) => ok(sb.auth.signUp({ email, password, options: { emailRedirectTo: volta() } }));
+export const recuperar = (email) => ok(sb.auth.resetPasswordForEmail(email, { redirectTo: volta() }));
+export const trocarSenha = (password) => ok(sb.auth.updateUser({ password }));
+export const sair = () => ok(sb.auth.signOut());
+export const aoMudar = (f) => sb.auth.onAuthStateChange((ev) => f(ev));
+
+export const rpc = (nome, args) => ok(sb.rpc(nome, args));
+export const controles = () => ok(sb.from('controles').select('id,nome').order('criado_em'));
+export const membros = (c) => ok(sb.from('membros').select('user_id,email,papel').eq('controle_id', c).order('desde'));
+
+// O Supabase devolve no máximo 1000 linhas por vez.
+export async function todos(tabela, c, colunas = '*') {
+  const tudo = [];
+  for (let i = 0; ; i += 1000) {
+    const parte = await ok(sb.from(tabela).select(colunas).eq('controle_id', c).order('data', { ascending: false }).order('id').range(i, i + 999));
+    tudo.push(...parte);
+    if (parte.length < 1000) return tudo;
+  }
+}
+export const inserir = (t, linha) => ok(sb.from(t).insert(linha));
+async function umaLinha(p) { if (!(await ok(p)).length) throw new Error('Seu acesso não permite esta ação.'); }
+export const alterar = (t, id, linha) => umaLinha(sb.from(t).update(linha).eq('id', id).select('id'));
+export const apagar = (t, id) => umaLinha(sb.from(t).delete().eq('id', id).select('id'));
+
+// Reimportar o mesmo arquivo não duplica: a chave é o identificador de origem.
+export async function importar(t, c, linhas, avanco) {
+  const chave = t === 'transacoes' ? 'controle_id,origem,id_externo' : 'controle_id,fonte,id_externo';
+  let novas = 0;
+  for (let i = 0; i < linhas.length; i += 500) {
+    const lote = linhas.slice(i, i + 500).map((l) => ({ ...l, controle_id: c }));
+    novas += (await ok(sb.from(t).upsert(lote, { onConflict: chave, ignoreDuplicates: true, defaultToNull: false }).select('id'))).length;
+    avanco?.(Math.min(i + 500, linhas.length), linhas.length);
+  }
+  return novas;
+}

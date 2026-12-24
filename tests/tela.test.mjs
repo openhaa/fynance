@@ -1,0 +1,59 @@
+// Percorre as telas com um Supabase falso em memória. Uso: node tests/tela.test.mjs [pasta-de-imagens]
+import { createRequire } from 'node:module'; import http from 'node:http'; import { readFile } from 'node:fs/promises'; import assert from 'node:assert/strict';
+const { chromium } = createRequire(import.meta.url)('playwright');
+const tipos = { html: 'text/html', js: 'text/javascript', css: 'text/css', png: 'image/png', webmanifest: 'application/json' };
+const srv = http.createServer(async (q, r) => { try { const p = new URL(q.url, 'http://x').pathname; const f = p === '/' ? '/index.html' : p; const b = await readFile(new URL('..' + f, import.meta.url)); r.writeHead(200, { 'content-type': tipos[f.split('.').pop()] || 'text/plain' }); r.end(b); } catch { r.writeHead(404); r.end(); } }).listen(0);
+const url = `http://localhost:${srv.address().port}/`;
+const falso = (papel) => `window.supabase={createClient(){
+ const u={id:'u1',email:'pessoa@exemplo.com'}; let logado=false, n=0; const c='c1';
+ const hoje=new Date(), d=(x)=>{const y=new Date(hoje.getFullYear(),hoje.getMonth(),x);return y.getFullYear()+'-'+String(y.getMonth()+1).padStart(2,'0')+'-'+String(x).padStart(2,'0')};
+ const T={controles:[{id:c,nome:'Casa'}],membros:[{controle_id:c,user_id:'u1',email:u.email,papel:'${papel}'},{controle_id:c,user_id:'u2',email:'outra@exemplo.com',papel:'${papel === 'dono' ? 'lancador' : 'dono'}'}],
+ gastos:[{id:'g1',controle_id:c,data:d(1),local:'Mercado',descricao:'Arroz <b>5kg</b>',quantidade:2,medida:'UN',valor_unitario:10,desconto_total:0,valor_total:20,tipo_custo:'Variável',categoria:'Alimentação',subcategoria:'Básico'},{id:'g2',controle_id:c,data:d(1),local:'Padaria',descricao:'Pão',quantidade:1,medida:'UN',valor_unitario:8,desconto_total:0,valor_total:8,tipo_custo:'Variável',categoria:'Alimentação'}],
+ ganhos:[{id:'h1',controle_id:c,data:d(1),local:'Empresa',descricao:'Salário',categoria:'Salário',tipo_ganho:'Fixo',valor:100}],
+ transacoes:[{id:'t1',controle_id:c,origem:'fatura',data:d(1),descricao:'PADARIA',valor:8,tipo:'gasto',conferir:true}]};
+ window.T=T; window.R=[];
+ const mov=()=>[...T.gastos.map(g=>({...g,natureza:'gasto',valor:g.valor_total,detalhado:true,conferir:false})),...T.ganhos.map(g=>({...g,natureza:'ganho',detalhado:true})),...T.transacoes.filter(t=>t.tipo!=='ignorar'&&!T.gastos.some(g=>g.transacao_id===t.id)).map(t=>({...t,natureza:t.tipo,local:t.descricao,categoria:'Sem detalhe',detalhado:false}))];
+ const q=(t)=>{let f=[],op=null,v=null,r=null;const o={select(){return o},order(){return o},eq(a,b){f.push(x=>x[a]===b);return o},range(a,b){r=[a,b];return o},
+  insert(x){op='i';v=x;return o},update(x){op='u';v=x;return o},delete(){op='d';return o},upsert(x){op='i';v=x;return o},
+  then(res){let b=t==='movimentos'?mov():T[t]; if(op==='i'){const l=[].concat(v).map(x=>({id:'n'+(++n),...x,valor_total:x.valor_total??(x.quantidade*x.valor_unitario-(x.desconto_total||0))}));T[t].push(...l);return res({data:l,error:null})}
+   let s=b.filter(x=>f.every(g=>g(x))); if(op==='u')s.forEach(x=>Object.assign(x,v)); if(op==='d')T[t]=b.filter(x=>!s.includes(x)); if(r)s=s.slice(r[0],r[1]+1); res({data:s,error:null})}};return o};
+ return {from:q,rpc:async(nome,a)=>{R.push([nome,a]);return {data:nome==='iniciar'?{pode_criar:true,gestor:${papel === 'dono'}}:nome==='criar_convite'?'a'.repeat(64):nome==='cruzar'?0:null,error:null}},
+ auth:{getSession:async()=>({data:{session:logado?{user:u}:null}}),signInWithPassword:async({password})=>password==='certa'?(logado=true,{data:{},error:null}):{data:null,error:{message:'Invalid login credentials'}},signOut:async()=>({}),onAuthStateChange(){}}}}};`;
+const nav = await chromium.launch(); const pasta = process.argv[2];
+async function abrir(papel, w) {
+  const pg = await nav.newPage({ viewport: { width: w, height: 800 } }); const erros = [];
+  pg.on('pageerror', (e) => erros.push(e.message)); pg.on('console', (m) => m.type() === 'error' && erros.push(m.text()));
+  await pg.route('**/vendor/supabase.js', (r) => r.fulfill({ contentType: 'text/javascript', body: falso(papel) }));
+  await pg.goto(url); await pg.getByLabel('E-mail').fill('pessoa@exemplo.com');
+  await pg.getByLabel('Senha').fill('errada'); await pg.getByRole('button', { name: 'Entrar' }).click(); await pg.getByText('E-mail ou senha incorretos.').waitFor();
+  await pg.getByLabel('Senha').fill('certa'); await pg.getByRole('button', { name: 'Entrar' }).click(); await pg.getByRole('button', { name: 'Resumo' }).waitFor();
+  return [pg, erros];
+}
+const aba = (pg, n) => pg.getByRole('navigation').getByRole('button', { name: n }).click();
+try {
+  const [p, e] = await abrir('dono', 390);
+  await p.getByText('sem os itens').waitFor(); if (pasta) await p.screenshot({ path: `${pasta}/resumo.png` });
+  await aba(p, 'Gastos'); await p.getByText('Arroz <b>5kg</b>').waitFor(); if (pasta) await p.screenshot({ path: `${pasta}/gastos.png` });
+  await p.getByRole('button', { name: 'Lançar gasto' }).click();
+  await p.getByLabel('Local').fill('Feira'); await p.getByLabel('Item').fill('Pão'); await p.getByLabel('Item').blur();
+  assert.equal(await p.getByLabel('Categoria', { exact: true }).inputValue(), 'Alimentação');
+  await p.getByLabel('Quantidade').fill('0,5'); await p.getByLabel('Valor unitário').fill('12,40'); await p.getByText('Total: R$ 6,20').waitFor();
+  if (pasta) await p.screenshot({ path: `${pasta}/lancar.png` });
+  await p.getByRole('button', { name: 'Salvar' }).click(); await p.getByText('3 lançamentos').or(p.getByText('4 lançamentos')).waitFor();
+  assert.equal(await p.evaluate(() => T.gastos.at(-1).quantidade), 0.5); assert.ok(await p.evaluate(() => R.some((r) => r[0] === 'cruzar')));
+  await p.getByRole('button', { name: /Editar Arroz/ }).click(); await p.getByRole('button', { name: 'Apagar' }).click(); await p.getByRole('button', { name: 'Apagar de vez?' }).click();
+  await p.waitForFunction(() => !T.gastos.some((g) => g.id === 'g1'));
+  await aba(p, 'Conferir'); await p.getByLabel('Corresponde a').selectOption({ index: 1 }); await p.getByRole('button', { name: 'Confirmar' }).click();
+  await p.waitForFunction(() => T.gastos.find((g) => g.id === 'g2').transacao_id === 't1');
+  await aba(p, 'Importar'); await p.getByLabel('Arquivos').setInputFiles({ name: 'x.csv', mimeType: 'text/csv', buffer: Buffer.from('Data,Valor,Identificador,Descrição\n05/03/2020,-10.50,x1,Compra\n') });
+  await p.locator('main').getByRole('button', { name: 'Importar' }).click(); await p.getByText('1 registros novos').waitFor();
+  await aba(p, 'Pessoas'); if (pasta) await p.screenshot({ path: `${pasta}/pessoas.png`, fullPage: true });
+  await p.getByRole('button', { name: 'Gerar convite', exact: true }).click(); assert.match(await p.getByLabel('Link do convite').inputValue(), /#convite=a{64}$/);
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'rolagem lateral no celular');
+  assert.deepEqual(e, []);
+  const [l] = await abrir('lancador', 1200);
+  assert.equal(await l.getByRole('navigation').getByRole('button', { name: /Importar|Conferir/ }).count(), 0);
+  await aba(l, 'Gastos'); assert.equal(await l.getByRole('button', { name: /^Editar/ }).count(), 0); assert.equal(await l.getByRole('button', { name: 'Lançar gasto' }).count(), 1);
+  const [r] = await abrir('leitor', 1200); await aba(r, 'Gastos'); assert.equal(await r.getByRole('button', { name: 'Lançar gasto' }).count(), 0);
+  console.log('telas ok');
+} finally { await nav.close(); srv.close(); }
