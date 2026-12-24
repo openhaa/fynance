@@ -21,3 +21,18 @@ test('fatura: estorno anula a compra e fatura parcelada não conta de novo', () 
   a.deepEqual(r.map((x) => x.tipo), ['ignorar', 'gasto', 'ignorar', 'ignorar']);
   a.equal(r[0].motivo, 'Compra estornada');
 });
+
+test('extrato: fatura, Pix no crédito, estorno e nome com "?" não contam', () => {
+  const r = lerNubank('Data,Valor,Identificador,Descrição\n01/02/2024,-100.00,a,Pagamento de fatura\n01/02/2024,50.00,b,Valor adicionado na conta por cartão de crédito - Valor adicionado para Pix no Crédito\n01/02/2024,-50.00,c,Transferência enviada pelo Pix - Loja\n02/02/2024,-22.00,d,Transferência enviada pelo Pix - Fulano\n02/02/2024,22.00,d,Estorno - Transferência enviada pelo Pix - Fulano\n03/02/2024,300.00,e,Transferência Recebida - MARIA JOS? EXEMPLO - 1\n04/02/2024,-7.00,f,Compra no débito - Padaria\n', 'Maria José Exemplo');
+  a.deepEqual(r.map((x) => x.tipo), ['ignorar', 'ignorar', 'ignorar', 'ignorar', 'ignorar', 'ignorar', 'gasto']);
+  a.equal(new Set(r.map((x) => x.id_externo)).size, 7);
+});
+
+test('candidatos: inclui compra inteira parecida e ordena pela diferença', async () => {
+  const { candidatos } = await import('../js/regras.js');
+  const g = (id, data, local, v, x = {}) => ({ id, data, local, descricao: id, valor_total: v, ...x });
+  const r = candidatos({ data: '2021-07-06', valor: 100 }, [
+    g('a', '2021-07-01', 'Consórcio', 96), g('b', '2021-07-05', 'Feira', 60), g('c', '2021-07-05', 'Feira', 40),
+    g('d', '2021-07-06', 'Longe', 80), g('e', '2021-07-20', 'Tarde', 100), g('f', '2021-07-06', 'Ligado', 100, { transacao_id: 'x' })]);
+  a.deepEqual(r.map((x) => x.ids), [['b', 'c'], ['a']]);
+});
