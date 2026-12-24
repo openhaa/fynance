@@ -152,6 +152,12 @@ main{padding:8px 16px calc(var(--barra-baixo) + 32px);min-width:0}
 .explica{color:var(--fraco);max-width:65ch;margin-bottom:20px}
 .conferencias{display:grid;gap:12px}.conferencias li{display:grid;gap:14px}.banco{display:flex;gap:12px;align-items:baseline}
 .soltar{position:relative;display:grid;justify-items:center;gap:4px;padding:28px 16px;border:1px dashed var(--linha-forte);border-radius:12px;text-align:center;font-size:.9375rem;transition:background-color .15s var(--curva)}
+.coleta table{width:100%;border-collapse:collapse;margin:16px 0 8px;font-variant-numeric:tabular-nums}.coleta :is(th,td){padding:8px 0 8px 12px;text-align:right;border-bottom:1px solid var(--linha)}.coleta :is(th,td):first-child{text-align:left;padding-left:0}
+.coleta thead th{color:var(--fraco);font-size:.875rem;font-weight:500}.coleta tbody th{padding-top:16px;font-weight:700}.coleta>.so-icone{float:right;margin:-8px -8px 0 8px}.coleta+.busca{margin-top:20px}.coleta .total td{font-weight:600}.coleta .novos{color:var(--verde);font-weight:600}.coleta h3{margin-top:20px}
+.etapas,.entrou{list-style:none;margin:0;padding:0}.etapas li{display:flex;gap:12px;padding:8px 0}.etapas small,.entrou small{display:block}.etapas .espera{color:var(--fraco)}
+.sinal{flex:none;width:20px;height:20px;margin-top:2px;border-radius:50%;border:2px solid var(--linha-forte);display:grid;place-items:center;font-size:12px;font-weight:700;line-height:1}.feita .sinal{border-color:var(--verde);color:var(--verde)}.feita .sinal::before{content:"✓"}.falhou .sinal{border-color:var(--erro);color:var(--erro)}.falhou .sinal::before{content:"!"}
+.agora .sinal{border-color:var(--roxo-marca);border-right-color:transparent;animation:girar .9s linear infinite}@keyframes girar{to{transform:rotate(1turn)}}
+.entrou li{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--linha)}.entrou li:first-child{border-top:0}.entrou span{min-width:0;overflow-wrap:anywhere}.entrou b{white-space:nowrap}.entrou .verde{color:var(--verde)}
 .soltar:hover{background:var(--elevado)}.soltar .icone{width:28px;height:28px;margin-bottom:8px;color:var(--roxo-texto)}.soltar b{color:var(--texto)}.soltar .fraco{overflow-wrap:anywhere}
 .soltar input{position:absolute;inset:0;height:100%;margin:0;opacity:0;cursor:pointer}.soltar:focus-within{outline:2px solid var(--verde);outline-offset:2px}
 .cabecalho>button{flex:1 1 auto;padding-inline:11px}.estreito{max-width:560px}.estreito+.estreito{margin-top:20px}.estreito form{margin-top:20px}.estreito>[role=status]{margin-top:12px}
