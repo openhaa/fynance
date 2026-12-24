@@ -10,12 +10,16 @@ As regras ficam no banco (`banco/`), com RLS em todas as tabelas. O repositório
 Extratos e faturas entram como transações genéricas. Quando a compra detalhada aparece, ela substitui a genérica (valor igual e até 3 dias de diferença).
 Se houver mais de uma compra possível, o lançamento vai para **Conferir**.
 
+## Coleta do Dryver
+Em **Importar**, quem usa o [Dryver](https://dryver.ynfra.pro) entra uma vez com o usuário de lá e coleta quando quiser. O navegador lê direto do banco do Dryver, com a permissão da própria pessoa, e grava só no controle escolhido (`js/dryver.js`, `banco/005-dryver.sql`).
+O Dryver manda nesses registros: correções e exclusões de lá chegam na coleta seguinte. Pedágios da fatura, Pix de passageiros e repasses da Uber não contam em dobro.
+
 ## Interface
 Cores e logo seguem a identidade visual do Fynance; os tons ficam no começo de `styles.css`. Há tema claro e escuro, em `js/tema.js`; sem escolha salva, segue o aparelho. As barras têm a ponta inclinada das barras do logo.
 A revisão usou como guia [impeccable](https://github.com/pbakaus/impeccable), [unslop](https://github.com/heydamir/unslop) (Damir Sokolovsky, CC BY 4.0), [hallmark](https://github.com/Nutlope/hallmark) e [ui-ux-pro-max](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill). Fonte Figtree (OFL) e ícones Lucide (ISC), servidos pelo próprio site.
 
 ## Testes
-- `node --test tests/regras.test.mjs tests/metricas.test.mjs`
+- `node --test tests/regras.test.mjs tests/metricas.test.mjs tests/dryver.test.mjs`
 - `node tests/tela.test.mjs` (precisa do Playwright)
 - `psql -f tests/banco.sql` em um Postgres 16 vazio e descartável
 

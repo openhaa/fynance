@@ -8,6 +8,7 @@ grant usage on schema auth, public to authenticated, anon;
 \i banco/002-funcoes.sql
 \i banco/003-ajustes.sql
 \i banco/004-valor-minimo.sql
+\i banco/005-dryver.sql
 create function pg_temp.igual(o text, a anyelement, b anyelement) returns void language plpgsql as $$
 begin if a is distinct from b then raise exception 'FALHOU %: % <> %', o, a, b; end if; raise notice 'ok %', o; end $$;
 create function pg_temp.falha(o text, q text) returns void language plpgsql as $$
@@ -85,6 +86,32 @@ select public.cruzar('10000000-0000-0000-0000-000000000001');
 select pg_temp.igual('centavos com nome parecido liga', (select count(*) from public.gastos g join public.transacoes t on t.id = g.transacao_id where t.id_externo = 'perto1'), 1::bigint);
 select pg_temp.igual('valor pequeno com outro nome pede conferência', (select conferir from public.transacoes where id_externo = 'perto3'), true);
 select pg_temp.igual('taxa pede conferência', (select conferir from public.transacoes where id_externo = 'perto2'), true);
+-- Coleta do Dryver.
+create function pg_temp.dry(ganhos jsonb, gastos jsonb) returns jsonb language sql as $$ select jsonb_build_object('ganhos', ganhos, 'gastos', gastos) $$;
+create function pg_temp.corrida(id text, dia text, valor numeric, pago numeric default null) returns jsonb language sql as $$ select jsonb_build_object('id_externo', id, 'data', dia, 'local', 'Uber', 'descricao', 'UberX', 'categoria', 'Corridas', 'tipo_ganho', 'Variável', 'valor', valor, 'valor_pago', pago) $$;
+create function pg_temp.carro(id text, dia text, valor numeric, sub text) returns jsonb language sql as $$ select jsonb_build_object('id_externo', id, 'data', dia, 'local', sub, 'descricao', sub, 'quantidade', 1, 'medida', 'UN', 'valor_unitario', valor, 'desconto_total', 0, 'tipo_custo', 'Variável', 'categoria', 'Transporte', 'subcategoria', sub) $$;
+create temp view d as select '10000000-0000-0000-0000-000000000001'::uuid as c,
+  pg_temp.dry(jsonb_build_array(pg_temp.corrida('r1', '2024-02-01', 7.16, 10), pg_temp.corrida('r2', '2024-02-01', 30)),
+    jsonb_build_array(pg_temp.carro('p1', '2024-02-02', 8.60, 'Pedágio'), pg_temp.carro('p2', '2024-02-02', 8.60, 'Pedágio'), pg_temp.carro('p3', '2024-02-03', 34.40, 'Pedágio'), pg_temp.carro('f1', '2024-02-05', 117.28, 'Combustível'))) as j;
+insert into public.gastos (controle_id, data, local, descricao, valor_unitario, categoria) select c, '2024-02-05', 'Posto', 'Etanol', 117.28, 'Transporte' from d;
+insert into public.transacoes (controle_id, origem, id_externo, data, descricao, valor, tipo, motivo) select c, v.* from d, (values
+  ('extrato', 'dx1', '2024-02-01'::date, 'Transferência recebida pelo Pix - Fulana', 10, 'ganho', null), ('extrato', 'dx2', '2024-02-02', 'Transferência recebida pelo Pix - Fulano', 30, 'ganho', null),
+  ('extrato', 'dx3', '2024-02-04', 'Transferência recebida pelo Pix - UBER DO BRASIL TECNOLOGIA', 37.16, 'ganho', null), ('extrato', 'dx4', '2025-02-04', 'Transferência recebida pelo Pix - UBER DO BRASIL TECNOLOGIA', 50, 'ganho', null),
+  ('fatura', 'dn1', '2024-02-02', 'Transação de NuTag', 8.60, 'gasto', null), ('fatura', 'dn2', '2024-02-02', 'Transação de NuTag', 8.60, 'gasto', null), ('fatura', 'dn3', '2024-02-03', 'Transação de NuTag', 34.40, 'ignorar', 'Compra estornada')) v;
+select pg_temp.igual('coleta entra', (select public.coletar_dryver(c, j) from d), '{"gastos": 2, "ganhos": 2, "removidos": 0, "atualizados": 0}'::jsonb);
+select public.cruzar(c) from d;
+select pg_temp.igual('fevereiro conta uma vez só', (select sum(valor) from public.movimentos where data between '2024-02-01' and '2024-02-28'), 7.16 + 30 + 30 + 8.60 * 2 + 117.28);
+select pg_temp.igual('Pix do passageiro liga à corrida', (select t.id_externo from public.ganhos g join public.transacoes t on t.id = g.transacao_id where g.id_externo = 'r1'), 'dx1');
+select pg_temp.igual('corrida paga pela Uber não pega Pix de outra pessoa', (select transacao_id from public.ganhos where id_externo = 'r2'), null::uuid);
+select pg_temp.igual('repasse fora do período coletado continua contando', (select tipo from public.transacoes where id_externo = 'dx4'), 'ganho');
+select pg_temp.igual('coletar de novo não muda nada', (select public.coletar_dryver(c, j) from d), '{"gastos": 0, "ganhos": 0, "removidos": 0, "atualizados": 0}'::jsonb);
+select pg_temp.igual('correção e exclusão no Dryver chegam', (select public.coletar_dryver(c, pg_temp.dry(jsonb_build_array(pg_temp.corrida('r1', '2024-02-01', 8, 10), pg_temp.corrida('r2', '2024-02-01', 30)), j -> 'gastos' #- '{1}')) from d), '{"gastos": 0, "ganhos": 0, "removidos": 1, "atualizados": 1}'::jsonb);
+select pg_temp.falha('coleta vazia', $$select public.coletar_dryver(c, pg_temp.dry('[]', '[]')) from d$$);
+select pg_temp.falha('coleta pela metade', $$select public.coletar_dryver(c, pg_temp.dry(jsonb_build_array(pg_temp.corrida('r1', '2024-02-01', 8)), '[]')) from d$$);
+select pg_temp.igual('nada foi apagado', (select count(*) from public.ganhos where fonte = 'dryver'), 2::bigint);
+
+select pg_temp.sou(2); select pg_temp.falha('lançador coletar', $$select public.coletar_dryver('10000000-0000-0000-0000-000000000001', '{"ganhos":[],"gastos":[]}')$$);
+select pg_temp.sou(5); select pg_temp.falha('estranho coletar', $$select public.coletar_dryver('10000000-0000-0000-0000-000000000001', '{"ganhos":[],"gastos":[]}')$$);
 reset role; set role anon;
 select pg_temp.falha('anônimo ler', $$select * from public.gastos$$);
 select pg_temp.falha('anônimo iniciar', $$select public.iniciar()$$);
