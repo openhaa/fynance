@@ -185,8 +185,8 @@ function telaLista(tabela) {
         h('p', {}, E.busca && E.mes ? `A busca olhou só ${nomeMes(E.mes)}.` : E.busca ? 'Tente outra palavra.' : 'Escolha outro mês ou faça um lançamento.'),
         E.busca && E.mes && h('button', { onclick: () => mudarMes('') }, 'Buscar em todos os meses'))]));
   };
-  pintar();
-  return [cabecalho(gasto ? 'Gastos' : 'Ganhos', seletorMes(E.mes, true), !gasto && botaoDryver('Coletar do Dryver'), podeLancar(E.papel) && h('button', { class: `forte${gasto ? ' so-largo' : ''}`, onclick: () => editar(tabela) }, icone('mais'), gasto ? 'Lançar gasto' : 'Lançar ganho')),
+  pintar(); if (!gasto) pintarColeta();
+  return [cabecalho(gasto ? 'Gastos' : 'Ganhos', seletorMes(E.mes, true), !gasto && botaoDryver('Coletar do Dryver'), podeLancar(E.papel) && h('button', { class: `forte${gasto ? ' so-largo' : ''}`, onclick: () => editar(tabela) }, icone('mais'), gasto ? 'Lançar gasto' : 'Lançar ganho')), !gasto && painelColeta,
     h('label', { class: 'busca' }, h('span', { class: 'so-leitor' }, 'Buscar'), icone('buscar'), h('input', { type: 'search', value: E.busca, placeholder: 'Item, local ou categoria', oninput: (ev) => { E.busca = ev.target.value; E.limite = 60; pintar(); } })), linhasEl];
 }
 
@@ -252,27 +252,87 @@ function telaConferir() {
 }
 
 // ---------- Dryver ----------
-async function coletarDryver(botao) {
-  await tentar(async () => {
-    const controle = E.atual.id, rotulo = botao.lastChild, antes = rotulo.textContent, passo = (t) => { rotulo.textContent = t; };
-    try {
-      passo('Lendo o Dryver…'); const dados = await dryver.buscar();
-      passo('Gravando…'); const r = await db.rpc('coletar_dryver', { controle, dados });
-      passo('Cruzando…'); await db.rpc('cruzar', { controle });
-      if (E.atual.id === controle) await recarregar();
-      const mudou = [[r.ganhos, 'ganho novo', 'ganhos novos'], [r.gastos, 'gasto novo', 'gastos novos'], [r.atualizados, 'atualizado', 'atualizados'], [r.removidos, 'removido', 'removidos']].filter(([n]) => n).map(([n, um, varios]) => `${n} ${n === 1 ? um : varios}`);
-      avisar(mudou.length ? `Dryver: ${mudou.join(', ')}.` : 'Dryver: nada novo desde a última coleta.');
-    } finally { passo(antes); if (!dryver.ligadoA(controle)) desenhar(); }
-  }, botao);
+// O andamento fica num painel único, que acompanha a pessoa em Importar e em Ganhos.
+const ETAPAS = ['Ler o Dryver', 'Gravar no Fynance', 'Cruzar com o extrato e a fatura'];
+const painelColeta = h('section', { class: 'painel estreito coleta', role: 'status' });
+let coleta = null;
+const coletando = () => Boolean(coleta && !coleta.fim);
+const contar = (n, um, varios) => `${n.toLocaleString('pt-BR')} ${n === 1 ? um : varios}`;
+const diaBR = (d) => d.split('-').reverse().join('/');
+
+// Soma o que está gravado, por tipo. Tudo que entra numa coleta tem o mesmo criado_em.
+function resumoDryver() {
+  const doDryver = (l) => l.fonte === 'dryver', ganhos = E.ganhos.filter(doDryver), gastos = E.gastos.filter(doDryver), todos = [...ganhos, ...gastos];
+  if (!todos.length) return null;
+  const ultima = todos.reduce((m, l) => (l.criado_em > m ? l.criado_em : m), ''), nova = (l) => l.criado_em === ultima;
+  const grupos = (linhas, nome, campoValor) => {
+    const m = new Map();
+    for (const l of linhas) { const k = nome(l), g = m.get(k) || { nome: k, n: 0, valor: 0, novos: 0 }; g.n++; g.valor += Number(l[campoValor]); if (nova(l)) g.novos++; m.set(k, g); }
+    return [...m.values()].sort((a, b) => b.valor - a.valor);
+  };
+  const datas = todos.map((l) => l.data).sort();
+  return { gastos: grupos(gastos, (l) => l.subcategoria || l.categoria, 'valor_total'), ganhos: grupos(ganhos, (l) => (['Uber', '99', 'Lalamove'].includes(l.local) ? `Corridas ${l.local}` : 'Corridas particulares'), 'valor'),
+    nGastos: gastos.length, de: datas[0], ate: datas.at(-1), novas: todos.filter(nova).sort((a, b) => b.data.localeCompare(a.data)) };
 }
-const botaoDryver = (texto, classe) => podeEditar(E.papel) && dryver.ligadoA(E.atual.id) && h('button', { type: 'button', class: classe, 'data-foco': 'dryver', onclick: (ev) => coletarDryver(ev.currentTarget) }, icone('coletar'), h('span', {}, texto));
+function tabelaDryver(r, comNovos) {
+  const parte = (titulo, gs) => gs.length > 0 && h('tbody', {}, h('tr', {}, h('th', { colspan: comNovos ? '4' : '3', scope: 'rowgroup' }, titulo)),
+    gs.map((g) => h('tr', {}, h('td', {}, g.nome), comNovos && h('td', { class: g.novos ? 'novos' : 'fraco' }, g.novos ? `+${g.novos.toLocaleString('pt-BR')}` : '0'), h('td', {}, g.n.toLocaleString('pt-BR')), h('td', {}, reais(g.valor)))),
+    h('tr', { class: 'total' }, h('td', {}, 'Total'), comNovos && h('td', {}, `+${gs.reduce((s, g) => s + g.novos, 0).toLocaleString('pt-BR')}`), h('td', {}, gs.reduce((s, g) => s + g.n, 0).toLocaleString('pt-BR')), h('td', {}, reais(gs.reduce((s, g) => s + g.valor, 0)))));
+  return [h('table', {}, h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Tipo'), comNovos && h('th', { scope: 'col' }, 'Novos'), h('th', { scope: 'col' }, 'Ao todo'), h('th', { scope: 'col' }, 'Valor'))), parte('Ganhos', r.ganhos), parte('Gastos', r.gastos)),
+    h('p', { class: 'fraco' }, `Registros de ${diaBR(r.de)} a ${diaBR(r.ate)}.`)];
+}
+function pintarColeta() {
+  for (const b of document.querySelectorAll('[data-foco="dryver"]')) { b.disabled = coletando(); b.lastChild.textContent = coletando() ? 'Coletando…' : b.dataset.texto; }
+  painelColeta.hidden = !coleta || coleta.controle !== E.atual?.id;
+  if (painelColeta.hidden) return;
+  const c = coleta, r = c.fim && !c.erro ? resumoDryver() : null, veio = c.resultado && c.resultado.ganhos + c.resultado.gastos;
+  const mudou = c.resultado ? [[c.resultado.ganhos, 'ganho novo', 'ganhos novos'], [c.resultado.gastos, 'gasto novo', 'gastos novos'], [c.resultado.atualizados, 'atualizado', 'atualizados'], [c.resultado.removidos, 'removido', 'removidos']].filter(([n]) => n).map((x) => contar(...x)) : [];
+  const fora = r && c.lidos ? c.lidos.gastos - r.nGastos : 0;
+  painelColeta.replaceChildren(...[
+    c.fim && botaoIcone('fechar', 'Fechar o resumo da coleta', () => { coleta = null; desenhar(); }),
+    h('h2', {}, c.erro ? 'A coleta parou' : c.fim ? 'Coleta concluída' : 'Coletando do Dryver'),
+    c.erro && h('p', { class: 'erro-form' }, c.erro),
+    r && h('p', { class: 'fraco' }, `${mudou.length ? `${mudou.join(', ')}.` : 'Nada novo desde a última coleta.'} Terminou às ${c.fim.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}.`),
+    h('ol', { class: 'etapas' }, ETAPAS.map((nome, i) => {
+      const estado = i < c.etapa ? 'feita' : i > c.etapa ? 'espera' : c.erro ? 'falhou' : 'agora';
+      return h('li', { class: estado }, h('span', { class: 'sinal', 'aria-hidden': 'true' }), h('span', {}, nome, h('small', {}, c.detalhes[i] || { feita: 'Pronto', espera: 'Aguardando', falhou: 'Não terminou', agora: 'Em andamento…' }[estado])));
+    })),
+    r && tabelaDryver(r, veio > 0),
+    fora > 0 && h('p', { class: 'fraco' }, `${contar(fora, 'gasto lido não entrou', 'gastos lidos não entraram')}: já existia no Fynance por outra fonte, ou o pedágio foi estornado.`),
+    r && veio > 0 && h('div', {}, h('h3', {}, veio > 5 ? 'Novos mais recentes' : 'O que entrou'),
+      h('ul', { class: 'entrou' }, r.novas.slice(0, 5).map((l) => h('li', {}, h('span', {}, `${diaBR(l.data)}, ${l.local}`, h('small', {}, l.descricao)), h('b', { class: l.valor_total == null ? 'verde' : null }, reais(Number(l.valor_total ?? l.valor))))))),
+  ].flat().filter(Boolean));
+}
+async function coletarDryver() {
+  if (coletando()) return;
+  const controle = E.atual.id, c = coleta = { controle, etapa: 0, detalhes: [] };
+  const passou = (detalhe) => { c.detalhes[c.etapa++] = detalhe; pintarColeta(); };
+  pintarColeta(); painelColeta.scrollIntoView({ block: 'nearest' });
+  try {
+    const dados = await dryver.buscar(); c.lidos = { ganhos: dados.ganhos.length, gastos: dados.gastos.length };
+    passou(`${contar(c.lidos.ganhos, 'corrida', 'corridas')} e ${contar(c.lidos.gastos, 'gasto lido', 'gastos lidos')}`);
+    const r = await db.rpc('coletar_dryver', { controle, dados });
+    passou(r.ganhos + r.gastos + r.atualizados + r.removidos ? `${contar(r.ganhos + r.gastos, 'novo', 'novos')}, ${contar(r.atualizados, 'atualizado', 'atualizados')}, ${contar(r.removidos, 'removido', 'removidos')}` : 'Nada mudou');
+    const ligadas = await db.rpc('cruzar', { controle });
+    if (E.atual?.id === controle) await carregar();
+    c.resultado = r; c.fim = new Date();
+    passou(ligadas ? contar(ligadas, 'nova ligação com o banco', 'novas ligações com o banco') : 'Nenhuma ligação nova');
+    if (E.atual?.id === controle) desenhar();
+  } catch (e) {
+    c.erro = e.message || String(e); c.fim = new Date(); pintarColeta();
+    if (!dryver.ligadoA(controle)) desenhar();
+  }
+}
+const botaoDryver = (texto, classe) => podeEditar(E.papel) && dryver.ligadoA(E.atual.id) && h('button', { type: 'button', class: classe, 'data-foco': 'dryver', 'data-texto': texto, disabled: coletando(), onclick: coletarDryver }, icone('coletar'), h('span', {}, coletando() ? 'Coletando…' : texto));
 function painelDryver() {
+  const guardado = resumoDryver();
   const explica = h('p', { class: 'fraco' }, 'Traz corridas, combustível, pedágios e despesas do carro. Repetir não duplica. Para corrigir um desses registros, corrija no Dryver e colete de novo.');
   if (dryver.ligadoA(E.atual.id)) return h('section', { class: 'painel estreito' }, h('h2', {}, 'Dryver'), explica, h('div', { class: 'acoes' }, botaoDryver('Coletar agora', 'forte'),
-    h('button', { type: 'button', class: 'link', onclick: (ev) => tentar(async () => { await dryver.desconectar(); desenhar(); }, ev.currentTarget) }, 'Desconectar')));
+    h('button', { type: 'button', class: 'link', onclick: (ev) => { if (!coletando()) tentar(async () => { await dryver.desconectar(); coleta = null; desenhar(); }, ev.currentTarget); } }, 'Desconectar')),
+    !coleta && guardado && h('div', { class: 'coleta' }, h('h3', {}, 'Já coletado'), tabelaDryver(guardado)));
   return h('section', { class: 'painel estreito' }, h('h2', {}, 'Dryver'), explica,
     h('p', { class: 'fraco' }, `Entre uma vez com o seu usuário do Dryver. Os dados vão só para o controle ${E.atual.nome}.`),
-    formulario(async (d) => { await dryver.conectar(E.atual.id, d.email, d.senha); desenhar(); await coletarDryver($('[data-foco="dryver"]')); },
+    formulario(async (d) => { await dryver.conectar(E.atual.id, d.email, d.senha); desenhar(); await coletarDryver(); },
       campo('E-mail do Dryver', 'email', { type: 'email', required: true, autocomplete: 'section-dryver username' }),
       campo('Senha do Dryver', 'senha', { type: 'password', required: true, autocomplete: 'section-dryver current-password' }), enviarBtn('Conectar e coletar')));
 }
@@ -280,7 +340,8 @@ function painelDryver() {
 function telaImportar() {
   const andamento = h('p', { class: 'fraco', role: 'status' });
   const nomes = h('span', { class: 'fraco' }, 'CSV do Nubank ou pacote do Fynance (.json)');
-  return [cabecalho('Importar'), painelDryver(), h('section', { class: 'painel estreito' },
+  pintarColeta();
+  return [cabecalho('Importar'), painelDryver(), painelColeta, h('section', { class: 'painel estreito' },
     h('p', { class: 'fraco' }, 'Aceita o CSV do extrato ou da fatura do Nubank e o pacote de importação do Fynance. Repetir o mesmo arquivo não duplica nada.'),
     formulario(async (d, f) => {
       const arquivos = [...f.elements.arquivo.files]; let novas = 0;
