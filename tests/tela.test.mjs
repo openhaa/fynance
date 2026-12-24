@@ -23,7 +23,7 @@ const nav = await chromium.launch(); const pasta = process.argv[2];
 async function abrir(papel, w) {
   const pg = await nav.newPage({ viewport: { width: w, height: 800 } }); const erros = [];
   pg.on('pageerror', (e) => erros.push(e.message)); pg.on('console', (m) => m.type() === 'error' && erros.push(m.text()));
-  await pg.route('**/vendor/supabase.js', (r) => r.fulfill({ contentType: 'text/javascript', body: falso(papel) }));
+  await pg.route('**/vendor/supabase.js*', (r) => r.fulfill({ contentType: 'text/javascript', body: falso(papel) }));
   await pg.goto(url); await pg.getByLabel('E-mail').fill('pessoa@exemplo.com');
   await pg.getByLabel('Senha').fill('errada'); await pg.getByRole('button', { name: 'Entrar' }).click(); await pg.getByText('E-mail ou senha incorretos.').waitFor();
   await pg.getByLabel('Senha').fill('certa'); await pg.getByRole('button', { name: 'Entrar' }).click(); await pg.getByRole('button', { name: 'Resumo' }).waitFor();
@@ -58,6 +58,13 @@ try {
   await p.locator('main').getByRole('button', { name: 'Importar' }).click(); await p.getByText('1 registros novos').waitFor();
   await aba(p, 'Pessoas'); if (pasta) await p.screenshot({ path: `${pasta}/pessoas.png`, fullPage: true });
   await p.getByRole('button', { name: 'Gerar convite', exact: true }).click(); assert.match(await p.getByLabel('Link do convite').inputValue(), /#convite=a{64}$/);
+  await p.getByRole('button', { name: 'Fechar' }).click();
+  await p.getByRole('navigation').getByRole('button', { name: 'Mais' }).click(); await p.getByRole('button', { name: 'Claro' }).click();
+  assert.equal(await p.evaluate(() => document.documentElement.dataset.tema), 'claro'); await p.reload();
+  assert.equal(await p.evaluate(() => document.documentElement.dataset.tema), 'claro', 'a escolha não ficou salva');
+  await p.emulateMedia({ colorScheme: 'dark' }); assert.equal(await p.evaluate(() => document.documentElement.dataset.tema), 'claro', 'a escolha vale mais que o aparelho');
+  await p.evaluate(() => TEMA.definir('auto')); assert.equal(await p.evaluate(() => document.documentElement.dataset.tema), 'escuro');
+  await p.emulateMedia({ colorScheme: 'light' }); await p.waitForFunction(() => document.documentElement.dataset.tema === 'claro');
   assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'rolagem lateral no celular');
   assert.deepEqual(e, []);
   const [l] = await abrir('lancador', 1200);
