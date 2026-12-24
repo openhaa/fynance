@@ -15,3 +15,9 @@ test('futuro fica fora do gasto do mês', () => {
   const r = resumo([{ natureza: 'gasto', data: '2026-12-10', valor: 10, categoria: 'A', detalhado: true }, { natureza: 'gasto', data: '2026-12-30', valor: 5, categoria: 'A', detalhado: true }, { natureza: 'ganho', data: '2026-12-01', valor: 50 }], '2026-12', '2026-12-24');
   a.deepEqual([r.gastos, r.aPagar, r.ganhos], [10, 5, 50]);
 });
+
+test('fatura: estorno anula a compra e fatura parcelada não conta de novo', () => {
+  const r = lerNubank('date,title,amount\n2026-01-02,Loja Azul,50.00\n2026-01-03,Loja Azul,30.00\n2026-01-05,"Estorno de ""Loja Azul""",-50.00\n2026-01-06,Parcelamento de Fatura - 1/3,100.00\n', '');
+  a.deepEqual(r.map((x) => x.tipo), ['ignorar', 'gasto', 'ignorar', 'ignorar']);
+  a.equal(r[0].motivo, 'Compra estornada');
+});

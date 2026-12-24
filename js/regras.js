@@ -40,6 +40,7 @@ export function lerCSV(texto) {
 export function classificar(descricao, valor, nomeTitular = '') {
   const d = semAcento(descricao), nome = semAcento(nomeTitular).trim();
   if (/pagamento da? fatura|pagamento recebido/.test(d)) return ['ignorar', 'Pagamento de fatura'];
+  if (/^parcelamento de fatura/.test(d)) return ['ignorar', 'Fatura parcelada, compras já contadas'];
   if (/devolvid|estorno|reembolso/.test(d)) return ['ignorar', 'Devolução ou estorno'];
   if (/aplicacao rdb|resgate rdb|resgate de? |aplicacao /.test(d)) return ['ignorar', 'Aplicação ou resgate'];
   if (nome.length > 5 && /transfer|pix/.test(d) && d.includes(nome)) return ['ignorar', 'Entre contas próprias'];
@@ -69,13 +70,20 @@ export function lerNubank(texto, titular) {
   }
   if (fatura.every((i) => i >= 0)) {
     const [d, t, v] = fatura; const vistos = {};
-    return linhas.map((l) => {
+    const saida = linhas.map((l) => {
       const valor = numero(l[v]);
       if (valor === null || !/^\d{4}-\d{2}-\d{2}$/.test(l[d])) throw new Error(`Linha que não entendi: ${l.join(', ').slice(0, 80)}`);
       const base = `${l[d]}|${l[t]}|${valor}`; vistos[base] = (vistos[base] || 0) + 1;
       const [tipo, motivo] = valor < 0 ? ['ignorar', 'Pagamento ou estorno'] : classificar(l[t], -valor, titular);
       return { origem: 'fatura', id_externo: `${base}|${vistos[base]}`, data: l[d], descricao: l[t], valor: Math.abs(valor), tipo, motivo };
     });
+    // Estorno anula a compra original, quando o nome e o valor batem.
+    for (const est of saida.filter((x) => x.motivo === 'Pagamento ou estorno' && /^(estorno de|credito de) /.test(semAcento(x.descricao)))) {
+      const nome = semAcento(est.descricao).replace(/^(estorno|credito) de /, '').replace(/"/g, '').trim();
+      const alvo = nome && saida.filter((x) => x.tipo === 'gasto' && x.valor === est.valor && x.data <= est.data && semAcento(x.descricao).includes(nome)).pop();
+      if (alvo) { alvo.tipo = 'ignorar'; alvo.motivo = 'Compra estornada'; }
+    }
+    return saida;
   }
   throw new Error('Não reconheci o arquivo. Use o CSV do extrato ou da fatura do Nubank.');
 }
