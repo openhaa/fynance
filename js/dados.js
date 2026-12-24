@@ -34,14 +34,16 @@ export const rpc = (nome, args) => ok(sb.rpc(nome, args));
 export const controles = () => ok(sb.from('controles').select('id,nome').order('criado_em'));
 export const membros = (c) => ok(sb.from('membros').select('user_id,email,papel').eq('controle_id', c).order('desde'));
 
-// O Supabase devolve no máximo 1000 linhas por vez.
-export async function todos(tabela, c, colunas = '*') {
-  const tudo = [];
-  for (let i = 0; ; i += 1000) {
-    const parte = await ok(sb.from(tabela).select(colunas).eq('controle_id', c).order('data', { ascending: false }).order('id').range(i, i + 999));
-    tudo.push(...parte);
-    if (parte.length < 1000) return tudo;
-  }
+// O Supabase devolve no máximo 1000 linhas por vez. Pede quatro páginas juntas a partir da segunda.
+export async function todos(tabela, c, colunas = '*', filtro = {}) {
+  const pagina = (n) => {
+    let q = sb.from(tabela).select(colunas).eq('controle_id', c);
+    for (const [k, v] of Object.entries(filtro)) q = q.eq(k, v);
+    return ok(q.order('data', { ascending: false }).order('id').range(n * 1000, n * 1000 + 999));
+  };
+  const tudo = await pagina(0);
+  for (let n = 1; tudo.length === n * 1000; n += 4) for (const parte of await Promise.all([0, 1, 2, 3].map((i) => pagina(n + i)))) tudo.push(...parte);
+  return tudo;
 }
 export const inserir = (t, linha) => ok(sb.from(t).insert(linha));
 async function umaLinha(p) { if (!(await ok(p)).length) throw new Error('Seu acesso não permite esta ação.'); }

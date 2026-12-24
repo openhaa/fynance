@@ -94,7 +94,7 @@ async function carregar() {
   const [gastos, ganhos, movs, membros] = await Promise.all([db.todos('gastos', c, '*,transacoes(descricao)'), db.todos('ganhos', c), db.todos('movimentos', c), db.membros(c)]);
   if (E.atual?.id !== c) return;
   Object.assign(E, { gastos, ganhos, movs, membros, papel: membros.find((m) => m.user_id === E.usuario.id)?.papel });
-  E.transacoes = movs.some((m) => m.conferir) && podeEditar(E.papel) ? (await db.todos('transacoes', c)).filter((t) => t.conferir) : [];
+  E.transacoes = movs.some((m) => m.conferir) && podeEditar(E.papel) ? (await db.todos('transacoes', c, '*', { conferir: true })).filter((t) => t.conferir) : [];
 }
 async function recarregar() { app.setAttribute('aria-busy', 'true'); try { await carregar(); } finally { app.removeAttribute('aria-busy'); } desenhar(); }
 
