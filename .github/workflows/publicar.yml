@@ -23,6 +23,13 @@ jobs:
         run: |
           mkdir _site
           cp -r index.html styles.css config.js manifest.webmanifest CNAME assets js vendor _site/
+      # Cada publicação muda os endereços, para o navegador não misturar arquivos novos com antigos do cache.
+      - name: Marcar a versão nos endereços
+        run: |
+          V=${GITHUB_SHA::8}
+          sed -i -E "s#(from '\./[a-z-]+\.js)'#\1?v=$V'#g" _site/js/*.js
+          sed -i -E "s#((src|href)=\"(js/[a-z-]+\.js|vendor/supabase\.js|config\.js|styles\.css))\"#\1?v=$V\"#g" _site/index.html
+          grep -q "app.js?v=$V" _site/index.html && ! grep -E "from '\./[a-z-]+\.js'" _site/js/*.js
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:

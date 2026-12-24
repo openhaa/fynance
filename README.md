@@ -11,7 +11,7 @@ Extratos e faturas entram como transações genéricas. Quando a compra detalhad
 Se houver mais de uma compra possível, o lançamento vai para **Conferir**.
 
 ## Interface
-Cores e logo seguem a identidade visual do Fynance; os tons ficam no começo de `styles.css`. As barras têm a ponta inclinada das barras do logo.
+Cores e logo seguem a identidade visual do Fynance; os tons ficam no começo de `styles.css`. Há tema claro e escuro, em `js/tema.js`; sem escolha salva, segue o aparelho. As barras têm a ponta inclinada das barras do logo.
 A revisão usou como guia [impeccable](https://github.com/pbakaus/impeccable), [unslop](https://github.com/heydamir/unslop) (Damir Sokolovsky, CC BY 4.0), [hallmark](https://github.com/Nutlope/hallmark) e [ui-ux-pro-max](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill). Fonte Figtree (OFL) e ícones Lucide (ISC), servidos pelo próprio site.
 
 ## Testes

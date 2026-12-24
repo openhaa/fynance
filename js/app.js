@@ -1,5 +1,5 @@
 import * as db from './dados.js';
-import { h, icone, botaoIcone, marca, nomeMes, somaMes } from './ui.js';
+import { h, icone, botaoIcone, marca, seletorTema, nomeMes, somaMes } from './ui.js';
 import { telaResumo } from './tela-resumo.js';
 import { telaMetricas } from './tela-metricas.js';
 import { candidatos, reais, dataBR, hojeISO, semAcento, numero, PAPEIS, podeLancar, podeEditar, lerNubank, lerPacote } from './regras.js';
@@ -118,12 +118,13 @@ function desenhar() {
     icone(a), h('span', {}, ABAS[a][0]), a === 'conferir' && h('span', { class: 'conta-itens' }, String(E.transacoes.length)));
   const principais = ['resumo', 'gastos', 'metricas'], resto = visiveis.filter((a) => !principais.includes(a));
   const abrirMais = () => abrirJanela('Mais', h('div', { class: 'mais-opcoes' }, resto.map((a) => h('button', { onclick: () => { janela.close(); irPara(a); } }, icone(a), ABAS[a][0], a === 'conferir' && h('span', { class: 'conta-itens' }, String(E.transacoes.length)))),
-    h('button', { onclick: sair }, icone('sair'), 'Sair da conta')));
+    h('button', { onclick: sair }, icone('sair'), 'Sair da conta')), h('div', { class: 'aparencia' }, h('h3', {}, 'Aparência'), seletorTema(true)));
   const itens = visiveis.map((a) => item(a, !principais.includes(a)));
   if (podeLancar(E.papel)) itens.splice(visiveis.indexOf('metricas'), 0, h('button', { class: 'lancar', 'aria-label': 'Lançar gasto', onclick: () => editar('gastos') }, icone('mais')));
   app.replaceChildren(h('div', { class: 'casca' },
     h('div', { class: 'lateral' }, h('header', {}, marca(), h('div', { class: 'troca-controle' }, sel)),
       h('nav', { 'aria-label': 'Seções' }, itens, h('button', { class: 'menu', 'aria-current': resto.includes(E.aba) ? 'page' : null, onclick: abrirMais }, icone('menu'), h('span', {}, 'Mais')),
+        h('div', { class: 'extra pe-menu' }, seletorTema()),
         h('button', { class: 'extra sair', onclick: sair }, icone('sair'), h('span', {}, 'Sair')))),
     h('main', { class: `tela-${E.aba}` }, ABAS[E.aba][1]())));
   if (foco) app.querySelector(`[data-foco="${foco}"]`)?.focus({ preventScroll: true });
