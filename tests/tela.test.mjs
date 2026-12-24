@@ -43,6 +43,10 @@ try {
   assert.equal(await p.evaluate(() => T.gastos.at(-1).quantidade), 0.5); assert.ok(await p.evaluate(() => R.some((r) => r[0] === 'cruzar')));
   await p.getByRole('button', { name: /Editar Arroz/ }).click(); await p.getByRole('button', { name: 'Apagar' }).click(); await p.getByRole('button', { name: 'Apagar de vez?' }).click();
   await p.waitForFunction(() => !T.gastos.some((g) => g.id === 'g1'));
+  await aba(p, 'Métricas'); await p.locator('main select').first().selectOption('tudo'); await p.getByText('Itens mais comprados').waitFor();
+  await p.locator('.ranking').first().getByRole('button').first().click(); await p.getByText('Menor preço').waitFor(); await p.getByRole('button', { name: 'Fechar' }).click();
+  await p.getByLabel('Buscar item').fill('pao'); await p.getByRole('button', { name: 'Ver preços de Pão' }).click(); await p.getByText('Evolução do preço').waitFor();
+  await p.locator('svg.grafico').focus(); await p.keyboard.press('ArrowLeft'); assert.match(await p.locator('.leitura').innerText(), /R\$/); await p.getByRole('button', { name: 'Fechar' }).click();
   await aba(p, 'Conferir'); await p.getByLabel('Corresponde a').selectOption({ index: 1 }); await p.getByRole('button', { name: 'Confirmar' }).click();
   await p.waitForFunction(() => T.gastos.find((g) => g.id === 'g2').transacao_id === 't1');
   await aba(p, 'Importar'); await p.getByLabel('Arquivos').setInputFiles({ name: 'x.csv', mimeType: 'text/csv', buffer: Buffer.from('Data,Valor,Identificador,Descrição\n05/03/2020,-10.50,x1,Compra\n') });

@@ -1,4 +1,5 @@
 import * as db from './dados.js';
+import { telaMetricas } from './tela-metricas.js';
 import { candidatos, reais, dataBR, hojeISO, semAcento, numero, PAPEIS, podeLancar, podeEditar, lerNubank, lerPacote, resumo } from './regras.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -88,7 +89,7 @@ async function abrir() {
 async function carregar() {
   const c = E.atual.id;
   localStorage.setItem('fynance-controle', c);
-  const [gastos, ganhos, movs, membros] = await Promise.all([db.todos('gastos', c), db.todos('ganhos', c), db.todos('movimentos', c), db.membros(c)]);
+  const [gastos, ganhos, movs, membros] = await Promise.all([db.todos('gastos', c, '*,transacoes(descricao)'), db.todos('ganhos', c), db.todos('movimentos', c), db.membros(c)]);
   if (E.atual?.id !== c) return;
   Object.assign(E, { gastos, ganhos, movs, membros, papel: membros.find((m) => m.user_id === E.usuario.id)?.papel });
   E.transacoes = movs.some((m) => m.conferir) && podeEditar(E.papel) ? (await db.todos('transacoes', c)).filter((t) => t.conferir) : [];
@@ -96,7 +97,7 @@ async function carregar() {
 async function recarregar() { await carregar(); desenhar(); }
 
 // ---------- telas ----------
-const ABAS = { resumo: ['Resumo', telaResumo], gastos: ['Gastos', () => telaLista('gastos')], ganhos: ['Ganhos', () => telaLista('ganhos')], conferir: ['Conferir', telaConferir], importar: ['Importar', telaImportar], pessoas: ['Pessoas', telaPessoas] };
+const ABAS = { resumo: ['Resumo', telaResumo], metricas: ['Métricas', () => telaMetricas(E, { h, desenhar, abrirJanela })], gastos: ['Gastos', () => telaLista('gastos')], ganhos: ['Ganhos', () => telaLista('ganhos')], conferir: ['Conferir', telaConferir], importar: ['Importar', telaImportar], pessoas: ['Pessoas', telaPessoas] };
 function desenhar() {
   if (!E.atual) {
     app.replaceChildren(h('div', { class: 'entrada' }, h('h1', {}, 'Bem-vindo ao Fynance'),

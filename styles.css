@@ -32,6 +32,16 @@ dialog{width:min(560px,calc(100% - 1.5rem));max-height:92dvh;overflow:auto;backg
 dialog::backdrop{background:#000a}
 .dupla{display:grid;grid-template-columns:1fr 1fr;gap:.75rem}.acoes{display:flex;gap:.6rem;flex-wrap:wrap}.acoes .perigo{margin-left:auto}
 section{margin-bottom:2rem}
+h3{font-size:1rem;margin:1rem 0 .25rem}dialog .numeros small{display:block}
+label.marcar{display:flex;align-items:center;gap:.6rem;min-height:44px;color:var(--texto)}.marcar input{width:22px;min-height:22px;margin:0;accent-color:var(--roxo)}
+.passo{display:flex;align-items:center;gap:.75rem;margin-bottom:1.25rem}.passo h2{margin:0;flex:1;text-align:center}.passo h2::first-letter{text-transform:uppercase}.passo button{min-width:44px}
+.colunas{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:0 2rem}
+.ranking{list-style:none;margin:0;padding:0}.ranking li>*{display:grid;grid-template-columns:1fr auto;gap:.2rem .75rem;width:100%;padding:.55rem 0;border:0;border-radius:6px;background:none;text-align:left}
+.ranking .nome{overflow-wrap:anywhere}.ranking small,.trilho{grid-column:1/-1}.trilho{height:8px}.marca{display:block;height:8px;border-radius:0 4px 4px 0;background:#9348F0}.ranking button:hover .marca{background:var(--roxo-claro)}
+.grafico{width:100%;max-width:460px;height:auto;display:block;touch-action:pan-y}.grafico text{fill:var(--fraco);font-size:12px;font-variant-numeric:tabular-nums}.grade{stroke:var(--linha)}.linha{fill:none;stroke:#9348F0;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.ponto{fill:#9348F0;stroke:var(--painel);stroke-width:2}.foco{fill:var(--texto)}.mira{stroke:var(--fraco)}.leitura{min-height:1.5em}
+.rolar{overflow-x:auto}table{width:100%;border-collapse:collapse}th,td{text-align:right;padding:.5rem .4rem;border-bottom:1px solid var(--linha);font-weight:400;font-variant-numeric:tabular-nums;white-space:nowrap}thead th{color:var(--fraco);font-size:.88rem}tr>:first-child{text-align:left;white-space:normal}
+summary{cursor:pointer;padding:.7rem 0}
 #aviso{position:fixed;inset:auto 1rem 1rem;max-width:520px;margin:auto;background:#2A2540;border:1px solid var(--roxo-claro);border-radius:12px;padding:.8rem 1rem;opacity:0;pointer-events:none;transition:opacity .2s}
 #aviso.ver{opacity:1}#aviso.erro{border-color:var(--erro)}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
