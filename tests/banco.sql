@@ -1,0 +1,75 @@
+\set ON_ERROR_STOP on
+create role anon; create role authenticated; create role service_role;
+create schema auth;
+create table auth.users (id uuid primary key, email text, email_confirmed_at timestamptz, confirmation_sent_at timestamptz);
+create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('t.uid', true), '')::uuid $$;
+grant usage on schema auth, public to authenticated, anon;
+\i banco/001-base.sql
+\i banco/002-funcoes.sql
+create function pg_temp.igual(o text, a anyelement, b anyelement) returns void language plpgsql as $$
+begin if a is distinct from b then raise exception 'FALHOU %: % <> %', o, a, b; end if; raise notice 'ok %', o; end $$;
+create function pg_temp.falha(o text, q text) returns void language plpgsql as $$
+begin begin execute q; exception when others then raise notice 'ok % (%)', o, sqlerrm; return; end; raise exception 'FALHOU: % foi permitido', o; end $$;
+create function pg_temp.sou(n int) returns void language sql as $$ select set_config('t.uid', '00000000-0000-0000-0000-00000000000' || n, false) $$;
+grant execute on all functions in schema pg_temp to authenticated;
+insert into auth.users select ('00000000-0000-0000-0000-00000000000' || n)::uuid, 'u' || n || '@x', now(), now() - interval '1 min' from generate_series(1, 6) n;
+update auth.users set confirmation_sent_at = null where email = 'u6@x';
+insert into public.controles (id, nome) values ('10000000-0000-0000-0000-000000000001', 'Casa'), ('10000000-0000-0000-0000-000000000006', 'Seis');
+insert into private.reservas values ('10000000-0000-0000-0000-000000000001', 'U1@x', true), ('10000000-0000-0000-0000-000000000006', 'u6@x', true);
+create temp table k (n text, v text); grant all on k to authenticated;
+set role authenticated;
+select pg_temp.sou(6); select public.iniciar();
+select pg_temp.igual('sem prova de e-mail não recebe reserva', (select count(*) from public.controles), 0::bigint);
+select pg_temp.sou(1); select public.iniciar();
+select pg_temp.igual('dono recebe reserva', (select papel::text from public.membros), 'dono');
+insert into k select 'adm', public.criar_convite('10000000-0000-0000-0000-000000000001', 'admin');
+insert into k select 'lan', public.criar_convite('10000000-0000-0000-0000-000000000001', 'lancador');
+insert into k select 'lei', public.criar_convite('10000000-0000-0000-0000-000000000001', 'leitor');
+insert into k select 'conta', public.criar_convite();
+insert into public.gastos (controle_id, data, local, descricao, valor_unitario, quantidade, categoria) values
+ ('10000000-0000-0000-0000-000000000001', '2026-01-10', 'Mercado Bom', 'Arroz', 10, 2, 'Alimentação'),
+ ('10000000-0000-0000-0000-000000000001', '2026-01-10', 'Mercado Bom', 'Feijão', 5.5, 1, 'Alimentação');
+insert into public.transacoes (controle_id, origem, id_externo, data, descricao, valor, tipo) values
+ ('10000000-0000-0000-0000-000000000001', 'fatura', 'a', '2026-01-11', 'MERCADO BOM LTDA', 25.50, 'gasto'),
+ ('10000000-0000-0000-0000-000000000001', 'fatura', 'b', '2026-01-20', 'PADARIA', 8, 'gasto'),
+ ('10000000-0000-0000-0000-000000000001', 'fatura', 'c', '2026-01-21', 'PADARIA', 8, 'gasto'),
+ ('10000000-0000-0000-0000-000000000001', 'extrato', 'd', '2026-01-21', 'Pagamento da fatura', 900, 'ignorar');
+select pg_temp.igual('total antes do cruzamento conta em dobro', (select sum(valor) from public.movimentos), 67.00);
+select pg_temp.igual('cruza a compra', public.cruzar('10000000-0000-0000-0000-000000000001'), 1);
+select pg_temp.igual('detalhe substitui o genérico', (select sum(valor) from public.movimentos), 41.50);
+select pg_temp.igual('cruzar de novo não muda', public.cruzar('10000000-0000-0000-0000-000000000001'), 0);
+select pg_temp.sou(2); select pg_temp.igual('estranho não vê nada', (select count(*) from public.movimentos), 0::bigint);
+select pg_temp.falha('estranho criar controle', $$select public.criar_controle('x')$$);
+select pg_temp.falha('estranho convidar', $$select public.criar_convite('10000000-0000-0000-0000-000000000001','admin')$$);
+select pg_temp.falha('estranho lançar', $$insert into public.gastos (controle_id,data,local,descricao,valor_unitario,categoria) values ('10000000-0000-0000-0000-000000000001','2026-01-01','a','b',1,'c')$$);
+select public.aceitar_convite((select v from k where n = 'lan'));
+select pg_temp.igual('lançador vê', (select count(*) from public.gastos), 2::bigint);
+insert into public.gastos (controle_id, data, local, descricao, valor_unitario, categoria) values ('10000000-0000-0000-0000-000000000001', '2026-01-20', 'Padaria', 'Pão', 8, 'Alimentação');
+select public.cruzar('10000000-0000-0000-0000-000000000001');
+select pg_temp.igual('ambíguo fica para conferir', (select count(*) from public.transacoes where conferir), 2::bigint);
+with u as (update public.gastos set valor_unitario = 1 returning 1) select pg_temp.igual('lançador não edita', count(*), 0::bigint) from u;
+with u as (delete from public.gastos returning 1) select pg_temp.igual('lançador não apaga', count(*), 0::bigint) from u;
+select pg_temp.falha('lançador convidar', $$select public.criar_convite('10000000-0000-0000-0000-000000000001','leitor')$$);
+select pg_temp.falha('lançador se promover', $$select public.mudar_papel('10000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000002','admin')$$);
+select pg_temp.falha('lançador gravar membro direto', $$update public.membros set papel='admin'$$);
+select pg_temp.falha('lançar em nome de outro', $$insert into public.gastos (controle_id,data,local,descricao,valor_unitario,categoria,criado_por) values ('10000000-0000-0000-0000-000000000001','2026-01-01','a','b',1,'c','00000000-0000-0000-0000-000000000001')$$);
+select pg_temp.sou(3); select pg_temp.falha('convite usado duas vezes', $$select public.aceitar_convite((select v from k where n='lan'))$$);
+select public.aceitar_convite((select v from k where n = 'lei'));
+select pg_temp.igual('leitor vê', (select count(*) from public.gastos), 3::bigint);
+select pg_temp.falha('leitor lançar', $$insert into public.gastos (controle_id,data,local,descricao,valor_unitario,categoria) values ('10000000-0000-0000-0000-000000000001','2026-01-01','a','b',1,'c')$$);
+select pg_temp.falha('leitor cruzar', $$select public.cruzar('10000000-0000-0000-0000-000000000001')$$);
+select pg_temp.sou(4); select public.aceitar_convite((select v from k where n = 'adm'));
+with u as (update public.gastos set valor_unitario = 6 where descricao = 'Feijão' returning 1) select pg_temp.igual('admin edita', count(*), 1::bigint) from u;
+select public.mudar_papel('10000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000003', 'lancador');
+select pg_temp.falha('admin rebaixar o dono', $$select public.mudar_papel('10000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000001','leitor')$$);
+select pg_temp.falha('admin remover o dono', $$select public.remover_membro('10000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000001')$$);
+with u as (delete from public.controles returning 1) select pg_temp.igual('admin não apaga o controle', count(*), 0::bigint) from u;
+select pg_temp.falha('admin de controle convidar para o site', $$select public.criar_convite()$$);
+select pg_temp.sou(5); select public.aceitar_convite((select v from k where n = 'conta')); select public.criar_controle('Da prima');
+select pg_temp.igual('convidada vê só o dela', (select string_agg(nome, ',') from public.controles), 'Da prima');
+select pg_temp.falha('mover lançamento para controle alheio', $$update public.gastos set controle_id='10000000-0000-0000-0000-000000000001'$$);
+select pg_temp.sou(1); select pg_temp.igual('gestor não vê o controle da prima', (select string_agg(nome, ',') from public.controles), 'Casa');
+select pg_temp.falha('ler convites', $$select * from private.convites$$);
+reset role; set role anon;
+select pg_temp.falha('anônimo ler', $$select * from public.gastos$$);
+select pg_temp.falha('anônimo iniciar', $$select public.iniciar()$$);
