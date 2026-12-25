@@ -13,6 +13,7 @@ grant usage on schema auth, public to authenticated, anon;
 \i banco/007-pagamento-misto.sql
 \i banco/008-parcelas.sql
 \i banco/009-contas-e-empresas.sql
+\i banco/010-descontos-do-holerite.sql
 create function pg_temp.igual(o text, a anyelement, b anyelement) returns void language plpgsql as $$
 begin if a is distinct from b then raise exception 'FALHOU %: % <> %', o, a, b; end if; raise notice 'ok %', o; end $$;
 create function pg_temp.falha(o text, q text) returns void language plpgsql as $$
@@ -153,6 +154,11 @@ select pg_temp.igual('conta vencida continua pendente', (select a_pagar from pub
 insert into public.transacoes (controle_id, origem, id_externo, data, descricao, valor, tipo) select c, 'extrato', 'mu1', '2024-09-09', 'Pagamento de boleto - DETRAN', 130.16, 'gasto' from d;
 select public.cruzar(c) from d;
 select pg_temp.igual('extrato quita a conta', (select row(a_pagar, data, vencimento)::text from public.gastos where local = 'Detran'), '(f,2024-09-09,2024-09-10)');
+insert into public.gastos (controle_id, data, local, descricao, valor_unitario, categoria, fonte, id_externo) select c, '2024-10-05', 'INSS', 'INSS', 700, 'Imposto', 'desconto', 'desc|1' from d;
+insert into public.ganhos (controle_id, data, local, descricao, valor, categoria, fonte, id_externo) select c, '2024-10-05', 'Empresa', 'Descontos', 700, 'Salário', 'desconto', 'desc|1' from d;
+insert into public.transacoes (controle_id, origem, id_externo, data, descricao, valor, tipo) select c, 'extrato', v.id, '2024-10-05', 'Outra coisa', 700, v.tipo from d, (values ('ho1', 'gasto'), ('ho2', 'ganho')) v(id, tipo);
+select public.cruzar(c) from d;
+select pg_temp.igual('desconto do holerite não casa com o banco', (select count(*) from public.transacoes t where id_externo in ('ho1', 'ho2') and (conferir or exists (select 1 from public.gastos g where g.transacao_id = t.id) or exists (select 1 from public.ganhos g where g.transacao_id = t.id))), 0::bigint);
 insert into public.empresas select c, '11222333000181', 'LOJA LTDA', null, 'Loja' from d;
 select pg_temp.falha('CNPJ incompleto', $$insert into public.empresas select c, '123', 'LOJA LTDA', null, 'Loja' from d$$);
 select pg_temp.sou(5); select pg_temp.igual('estranho não vê empresas', (select count(*) from public.empresas), 0::bigint);
