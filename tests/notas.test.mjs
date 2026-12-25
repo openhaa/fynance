@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { chaveValida, aprender, vocabulario, preparar, marcarRepetidas, linhas, conferir, soma, repartir, valorItem } from '../js/notas.js';
+import { chaveValida, aprender, vocabulario, preparar, marcarRepetidas, linhas, conferir, soma, repartir, valorItem, localConhecido } from '../js/notas.js';
 
 const montar = (p) => { const s = [...p].reverse().reduce((x, n, i) => x + n * (2 + (i % 8)), 0), d = 11 - (s % 11); return p + (d > 9 ? 0 : d); };
 const CNPJ = '11222333000181', CHAVE = montar(`352612${CNPJ}65001000000123112345678`.padEnd(43, '0'));
@@ -53,4 +53,10 @@ test('linhas têm identificador único e a conferência aponta o que falta', () 
   assert.equal(new Set(l.map((x) => x.id_externo)).size, 3); assert.equal(l[0].pagamento, 'Crédito');
   assert.match(conferir(n), /categoria/); n.itens[2].categoria = 'Bebida'; assert.equal(conferir(n), null);
   assert.match(conferir(preparar(doc({ itens: [item({ valor: null, valor_unitario: null })] }), nada, HOJE)), /valor/);
+});
+test('reaproveita o local que a pessoa já usa', () => {
+  const l = new Map([['Eletrosol', 10], ['Uber', 90], ['Claro', 5]]);
+  assert.equal(localConhecido('Eletro Sol Comércio de Peças', l), 'Eletrosol');
+  assert.equal(localConhecido('Eletrosol de Embalagens', l), 'Eletrosol de Embalagens');
+  assert.equal(localConhecido('Uberlândia Doces', l), 'Uberlândia Doces'); assert.equal(localConhecido('CLARO', l), 'Claro'); assert.equal(localConhecido('', l), '');
 });
