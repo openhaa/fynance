@@ -29,6 +29,8 @@ Uma compra pode ser paga por vários meios (`banco/014-dividir-pagamento.sql`). 
 
 Quando alguém transfere o dinheiro e a compra sai na conta de quem recebeu, a tela **Conferir** sugere os pares (`banco/015-dinheiro-de-outra-pessoa.sql`). Só depois da confirmação a transferência deixa de contar como ganho e a compra passa para o nome de quem mandou.
 
+O vencimento continua guardado depois do pagamento. O Resumo soma o que está em atraso, e as Métricas mostram as contas vencidas, as pagas com atraso e o atraso médio (`atrasos` em `js/regras.js`).
+
 A conta a pagar guarda a linha digitável e o Pix copia e cola (`banco/011-codigos-de-pagamento.sql`, `js/pagamento.js`). Os dígitos são conferidos antes de gravar, o QR Code é lido no próprio aparelho (`js/ler-qr.js`), e o site só mostra e copia os códigos: o pagamento é feito no aplicativo do banco. Bibliotecas em `vendor/`: jsQR (Apache 2.0), zxing-wasm (MIT, para a câmera) e qrcode-generator (MIT).
 
 ## Interface

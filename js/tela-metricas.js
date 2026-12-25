@@ -1,6 +1,6 @@
 // Aba Métricas: rankings do período e histórico de preço de cada item.
 import { h, icone, botaoIcone, barra } from './ui.js';
-import { reais, dataBR, hojeISO, semAcento } from './regras.js';
+import { reais, dataBR, hojeISO, semAcento, atrasos, emDias } from './regras.js';
 import { PERIODOS, intervalo, vizinho, compras, metricas, historico, catalogo, apelidos, chaveItem } from './metricas.js';
 
 const V = { tipo: 'ano', ref: hojeISO(), contas: false, busca: '' };
@@ -51,6 +51,7 @@ export function telaMetricas(E, { cabecalho, desenhar, abrirJanela }) {
         h('span', { class: 'qual', 'aria-live': 'polite' }, rotulo(V.tipo, V.ref)),
         V.tipo !== 'tudo' && botaoIcone('depois', 'Próximo período', () => { V.ref = vizinho(V.tipo, V.ref, 1); desenhar(); }, { 'data-foco': 'per-depois', disabled: fim >= hoje })),
       h('label', { class: 'marcar' }, h('input', { type: 'checkbox', checked: V.contas, 'data-foco': 'per-contas', onchange: (ev) => { V.contas = ev.target.checked; desenhar(); } }), 'Incluir contas e assinaturas')),
+    painelAtrasos(E, hoje, ini, fim),
     h('div', { class: 'duas metricas' }, h('div', { class: 'pilha' },
       h('section', { class: 'painel' }, h('h2', {}, 'Itens mais comprados'), m.comprados.length
         ? barras(m.comprados, (i) => i.vezes, (i) => [i.nome, [`${num(i.qtd)} ${i.medida}`, reais(i.total)], vezes(i.vezes)], (i) => abrirItem(i.chave))
@@ -64,6 +65,18 @@ export function telaMetricas(E, { cabecalho, desenhar, abrirJanela }) {
       h('section', { class: 'painel' }, h('h2', {}, 'Locais mais frequentes'), m.locais.length
         ? barras(m.locais, (l) => l.vezes, (l) => [l.nome, [reais(l.total)], `${l.vezes} ${l.vezes === 1 ? 'dia' : 'dias'}`])
         : vazio('Nenhuma compra neste período.'), h('p', { class: 'fraco nota' }, 'Inclui a fatura e o extrato, mesmo sem os itens.'))))];
+}
+
+// O que está vencido vale para hoje; o que foi pago com atraso segue o período escolhido, pelo vencimento.
+function painelAtrasos(E, hoje, ini, fim) {
+  const a = atrasos(E.gastos, hoje, ini, fim); if (!a.abertas.length && !a.pagas.length) return null;
+  const quantas = (n) => `${n} ${n === 1 ? 'conta' : 'contas'}`;
+  const lista = (cs, texto) => h('ul', { class: 'lista' }, cs.map((c) => h('li', {}, h('span', { class: 'meio' }, c.ids.length > 1 ? c.local : c.descricao, h('small', {}, h('span', {}, c.local), h('span', {}, `venceu em ${dataBR(c.vencimento || c.data)}`), h('span', {}, texto(c)))), h('span', { class: 'valor' }, reais(c.total)))));
+  return h('section', { class: 'painel atrasos' }, h('h2', {}, 'Contas em atraso'),
+    h('div', { class: 'numeros' }, h('div', {}, 'Em atraso hoje', h('b', { class: a.abertas.length ? 'alerta' : null }, reais(a.totalAberto)), h('small', {}, quantas(a.abertas.length))),
+      h('div', {}, 'Pagas com atraso', h('b', {}, reais(a.totalPago)), h('small', {}, quantas(a.pagas.length))), h('div', {}, 'Atraso médio', h('b', {}, a.pagas.length ? emDias(a.media) : '-'), h('small', {}, 'das contas pagas'))),
+    a.abertas.length > 0 && h('details', {}, h('summary', {}, 'Ver as que estão em atraso'), lista(a.abertas, (c) => `há ${emDias(c.dias)}`)),
+    a.pagas.length > 0 && h('details', {}, h('summary', {}, 'Ver as pagas com atraso'), lista(a.pagas, (c) => `paga ${emDias(c.dias)} depois`)));
 }
 
 function detalhe(r) {

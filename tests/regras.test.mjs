@@ -57,6 +57,9 @@ test('conta pendente não vira gasto quando vence e aparece agrupada', async () 
   const m = [{ data: '2026-01-05', natureza: 'gasto', valor: 10, a_pagar: true, categoria: 'X' }, { data: '2026-01-05', natureza: 'gasto', valor: 3, categoria: 'X', detalhado: true }];
   const s = r(m, '2026-01', '2026-01-20'); a.deepEqual([s.gastos, s.aPagar, porMes(m, '2026-01-20')['2026-01'].gastos], [3, 10, 3]);
   const g = (id, x) => ({ id, a_pagar: true, data: '2026-01-05', local: 'L', descricao: id, valor_total: 0.1, ...x });
+  const { atrasos, diasDeAtraso } = await import('../js/regras.js'), at = atrasos([g('v', { data: '2026-01-10', valor_total: 5 }), g('f', { data: '2026-03-20' }), g('p', { a_pagar: false, data: '2026-02-20', vencimento: '2026-02-10', valor_total: 7 }), g('e', { a_pagar: false, data: '2026-02-10', vencimento: '2026-02-10' })], '2026-03-01');
+  a.deepEqual([at.abertas.map((x) => x.dias), at.totalAberto, at.pagas.map((x) => x.dias), at.totalPago, at.media], [[50], 5, [10], 7, 10]);
+  a.equal(atrasos([g('p', { a_pagar: false, data: '2026-02-20', vencimento: '2026-02-10' })], '2026-03-01', '2026-03-01', '2026-03-31').pagas.length, 0); a.equal(diasDeAtraso({ data: '2026-01-01' }), 0);
   const c = contasAPagar([g('a', { data: '2026-02-01' }), g('b', { fonte: 'nota', id_externo: 'k|1|X' }), g('c', { fonte: 'nota', id_externo: 'k|2|Y', valor_total: 0.2 }), g('d', { a_pagar: false })]);
   a.deepEqual(c.map((x) => [x.ids, x.total]), [[['b', 'c'], 0.3], [['a'], 0.1]]);
   a.deepEqual(['2026-01-01', '2026-01-02', '2026-01-03', '2026-01-05'].map((d) => prazo(d, '2026-01-02')), ['Venceu há 1 dia', 'Vence hoje', 'Vence amanhã', 'Vence em 3 dias']);
