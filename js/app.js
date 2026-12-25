@@ -98,18 +98,27 @@ async function abrir() {
 async function carregar() {
   const c = E.atual.id;
   localStorage.setItem('fynance-controle', c);
-  const [gastos, ganhos, movs, membros, empresas, contas, pagamentos] = await Promise.all([db.todos('gastos', c, '*,transacoes(descricao,pagador,instituicao)'), db.todos('ganhos', c), db.todos('movimentos', c), db.membros(c), db.empresas(c), db.contas(c), db.pagamentos(c)]);
+  const [gastos, todosGanhos, movs, membros, empresas, contas, pagamentos, repasses] = await Promise.all([db.todos('gastos', c, '*,transacoes(descricao,pagador,instituicao)'), db.todos('ganhos', c), db.todos('movimentos', c), db.membros(c), db.empresas(c), db.contas(c), db.pagamentos(c), db.repasses(c)]);
   if (E.atual?.id !== c) return;
   // Gasto ligado ao banco herda a conta de lá.
   for (const g of gastos) { g.pagador ||= g.transacoes?.pagador; g.instituicao ||= g.transacoes?.instituicao; }
+  marcarRepasses(repasses, gastos, movs);
+  const repassadas = new Set(repasses.map((r) => r.transferencia_id)), ganhos = todosGanhos.filter((g) => !repassadas.has(g.transacao_id));
   const partes = Map.groupBy ? Map.groupBy(pagamentos, (p) => p.compra) : pagamentos.reduce((m, p) => m.set(p.compra, [...(m.get(p.compra) || []), p]), new Map());
   for (const g of gastos) if (partes.has(g.compra)) g.partes = partes.get(g.compra);
   const parcelados = parcelar(gastos), porId = {};
   for (const g of parcelados) if (g.parcela) (porId[g.id] ||= []).push(g);
   const emMeses = movs.flatMap((m) => (m.detalhado && m.natureza === 'gasto' && porId[m.id] ? porId[m.id].map((g) => ({ ...m, data: g.data, valor: g.valor_total, parcela: g.parcela })) : [m]));
-  Object.assign(E, { empresas, contas, pagamentos, gastos, parcelados, ganhos, movs: emMeses, membros, papel: membros.find((m) => m.user_id === E.usuario.id)?.papel });
+  Object.assign(E, { empresas, contas, pagamentos, repasses, gastos, parcelados, ganhos, movs: emMeses, membros, papel: membros.find((m) => m.user_id === E.usuario.id)?.papel });
   E.transacoes = movs.some((m) => m.conferir) && podeEditar(E.papel) ? (await db.todos('transacoes', c, '*', { conferir: true })).filter((t) => t.conferir) : [];
+  E.sugestoes = podeEditar(E.papel) ? await db.sugerirRepasses(c) : [];
 }
+// A compra paga com dinheiro de outra pessoa mostra quem mandou o dinheiro.
+function marcarRepasses(repasses, gastos, movs) {
+  const de = new Map(repasses.map((r) => [r.compra_id, r.pessoa]));
+  if (de.size) { for (const g of gastos) if (de.has(g.transacao_id)) g.dinheiro_de = de.get(g.transacao_id); for (const m of movs) if (!m.detalhado && de.has(m.id)) m.dinheiro_de = de.get(m.id); }
+}
+const paraConferir = () => E.transacoes.length + E.sugestoes.length;
 async function recarregar() { app.setAttribute('aria-busy', 'true'); try { await carregar(); } finally { app.removeAttribute('aria-busy'); } desenhar(); }
 
 // ---------- telas ----------
@@ -121,7 +130,7 @@ function desenhar() {
       E.acesso.pode_criar && formNovoControle(), h('button', { class: 'link', onclick: sair }, 'Sair'));
     return;
   }
-  const visiveis = Object.keys(ABAS).filter((a) => podeEditar(E.papel) || !['importar', 'conferir'].includes(a)).filter((a) => a !== 'conferir' || E.transacoes.length);
+  const visiveis = Object.keys(ABAS).filter((a) => podeEditar(E.papel) || !['importar', 'conferir'].includes(a)).filter((a) => a !== 'conferir' || paraConferir() || E.repasses.length);
   if (!visiveis.includes(E.aba)) E.aba = 'resumo';
   const sel = h('select', { 'aria-label': 'Controle', onchange: (ev) => {
     if (ev.target.value === '+') { ev.target.value = E.atual.id; abrirJanela('Novo controle', formNovoControle()); return; }
@@ -129,9 +138,9 @@ function desenhar() {
   } }, E.controles.map((c) => h('option', { value: c.id }, c.nome)), E.acesso.pode_criar && h('option', { value: '+' }, 'Novo controle…'));
   sel.value = E.atual.id;
   const foco = document.activeElement?.dataset?.foco, item = (a, extra) => h('button', { class: extra ? 'extra' : null, 'data-foco': `aba-${a}`, 'aria-current': a === E.aba ? 'page' : null, onclick: () => irPara(a) },
-    icone(a), h('span', {}, ABAS[a][0]), a === 'conferir' && h('span', { class: 'conta-itens' }, String(E.transacoes.length)));
+    icone(a), h('span', {}, ABAS[a][0]), a === 'conferir' && paraConferir() > 0 && h('span', { class: 'conta-itens' }, String(paraConferir())));
   const principais = ['resumo', 'gastos', 'metricas'], resto = visiveis.filter((a) => !principais.includes(a));
-  const abrirMais = () => abrirJanela('Mais', h('div', { class: 'mais-opcoes' }, resto.map((a) => h('button', { onclick: () => { janela.close(); irPara(a); } }, icone(a), ABAS[a][0], a === 'conferir' && h('span', { class: 'conta-itens' }, String(E.transacoes.length)))),
+  const abrirMais = () => abrirJanela('Mais', h('div', { class: 'mais-opcoes' }, resto.map((a) => h('button', { onclick: () => { janela.close(); irPara(a); } }, icone(a), ABAS[a][0], a === 'conferir' && paraConferir() > 0 && h('span', { class: 'conta-itens' }, String(paraConferir())))),
     h('button', { onclick: sair }, icone('sair'), 'Sair da conta')), h('div', { class: 'aparencia' }, h('h3', {}, 'Aparência'), seletorTema(true)));
   const itens = visiveis.map((a) => item(a, !principais.includes(a)));
   if (podeLancar(E.papel)) itens.splice(visiveis.indexOf('metricas'), 0, h('button', { class: 'lancar', 'aria-label': 'Lançar gasto', onclick: () => editar('gastos') }, icone('mais')));
@@ -305,8 +314,27 @@ function editar(tabela, l = null) {
   abrirJanela(l ? 'Editar' : gasto ? 'Lançar gasto' : 'Lançar ganho', gasto && !l && h('button', { type: 'button', class: 'ler-nota', onclick: lerNota }, icone('foto'), h('span', {}, notaPendente(E.atual.id) ? 'Continuar a nota enviada' : 'Ler nota por QR Code ou foto')), f);
 }
 
+// Transferência recebida que parece cobrir uma compra. Nada muda até a pessoa confirmar o par.
+function telaRepasses() {
+  const decidir = (s, aceita) => async () => {
+    await db.decidirRepasse(E.atual.id, s.transferencia_id, s.compra_id, aceita);
+    await recarregar(); avisar(aceita ? `Compra em nome de ${s.pessoa}.` : 'Par recusado.');
+  };
+  const linha = (nome, quando, valor) => h('div', { class: 'banco' }, h('span', { class: 'meio' }, nome, h('small', {}, quando)), h('span', { class: 'valor' }, reais(valor)));
+  const onde = { fatura: 'no crédito', extrato: 'no extrato' };
+  const desfazer = (r) => { const m = E.movs.find((x) => x.id === r.compra_id), g = E.gastos.find((x) => x.transacao_id === r.compra_id), l = g || m;
+    return h('li', {}, h('span', { class: 'meio' }, l?.local || 'Compra', h('small', {}, `${l ? `${dataBR(l.data)} · ` : ''}dinheiro de ${r.pessoa}`)),
+      h('button', { 'aria-label': `Desfazer ${l?.local || 'compra'}`, onclick: (ev) => tentar(async () => { await db.decidirRepasse(E.atual.id, r.transferencia_id, r.compra_id, null); await recarregar(); }, ev.target) }, 'Desfazer')); };
+  return [E.sugestoes.length > 0 && h('h2', {}, 'Dinheiro de outra pessoa'),
+    E.sugestoes.length > 0 && h('p', { class: 'explica' }, 'Estas transferências recebidas parecem cobrir uma compra sua. Ao confirmar, a transferência deixa de contar como ganho e a compra fica em nome de quem mandou o dinheiro.'),
+    E.sugestoes.length > 0 && h('ul', { class: 'conferencias' }, E.sugestoes.map((s) => h('li', { class: 'painel' },
+      linha(`${s.pessoa} transferiu`, dataBR(s.data), s.valor), linha(s.compra_local, `${dataBR(s.compra_data)} · ${onde[s.compra_origem] || ''}`, s.compra_valor),
+      h('div', { class: 'acoes' }, h('button', { class: 'forte', onclick: (ev) => tentar(decidir(s, true), ev.target) }, 'Confirmar'), h('button', { onclick: (ev) => tentar(decidir(s, false), ev.target) }, 'Não foi isso'))))),
+    E.repasses.length > 0 && h('details', { class: 'painel' }, h('summary', {}, `Compras confirmadas (${E.repasses.length})`), h('ul', { class: 'lista' }, E.repasses.map(desfazer)))].filter(Boolean);
+}
+
 function telaConferir() {
-  return [cabecalho('Conferir'), h('p', { class: 'explica' }, 'Estes lançamentos da fatura ou do extrato podem ser uma compra que você já detalhou. Até você confirmar, os dois valores entram na soma. Escolha a certa para não contar em dobro.'),
+  return [cabecalho('Conferir'), ...telaRepasses(), E.transacoes.length > 0 && h('h2', {}, 'Possíveis repetidos'), E.transacoes.length > 0 && h('p', { class: 'explica' }, 'Estes lançamentos da fatura ou do extrato podem ser uma compra que você já detalhou. Até você confirmar, os dois valores entram na soma. Escolha a certa para não contar em dobro.'),
     h('ul', { class: 'conferencias' }, E.transacoes.map((t) => {
       const tabela = t.tipo === 'ganho' ? 'ganhos' : 'gastos';
       // Compra dividida: quem procura a cobrança é cada parte, não os itens.

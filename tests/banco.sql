@@ -18,6 +18,7 @@ grant usage on schema auth, public to authenticated, anon;
 \i banco/012-notas-do-mesmo-dia.sql
 \i banco/013-quem-pagou.sql
 \i banco/014-dividir-pagamento.sql
+\i banco/015-dinheiro-de-outra-pessoa.sql
 create function pg_temp.igual(o text, a anyelement, b anyelement) returns void language plpgsql as $$
 begin if a is distinct from b then raise exception 'FALHOU %: % <> %', o, a, b; end if; raise notice 'ok %', o; end $$;
 create function pg_temp.falha(o text, q text) returns void language plpgsql as $$
@@ -228,6 +229,25 @@ insert into public.contas select c, 'Bia', 'Nubank' from d;
 select pg_temp.sou(5); select pg_temp.igual('estranho não vê contas', (select count(*) from public.contas), 0::bigint);
 select pg_temp.falha('estranho grava conta', $$insert into public.contas values ('10000000-0000-0000-0000-000000000001', 'X', 'Y')$$);
 select pg_temp.sou(2); select pg_temp.falha('lançador grava conta', $$insert into public.contas values ('10000000-0000-0000-0000-000000000001', 'X', 'Y')$$);
+select pg_temp.sou(1);
+-- Dinheiro de outra pessoa: sugere, confirma, recusa e desfaz.
+insert into public.transacoes (controle_id, origem, id_externo, data, descricao, valor, tipo, pagador, instituicao) select c, x.o, x.id, x.d::date, x.t, x.v, x.n, 'Caio', 'Nubank' from d,
+  (values ('extrato', 'rp1', '2025-05-10', 'Transferência recebida pelo Pix - BIA SOUZA', 60, 'ganho'), ('fatura', 'rp2', '2025-05-11', 'LOJA RP', 59.4, 'gasto'), ('fatura', 'rp3', '2025-05-12', 'OUTRA RP', 60, 'gasto'),
+    ('fatura', 'rp4', '2025-05-13', 'TARDE RP', 60, 'gasto'), ('fatura', 'rp5', '2025-05-11', 'PARCELA RP 1/3', 60, 'gasto'), ('extrato', 'rp6', '2025-05-10', 'Pix enviado - BIA SOUZA', 60, 'gasto'), ('fatura', 'rp7', '2025-05-11', 'CARA RP', 60.5, 'gasto')) x(o, id, d, t, v, n);
+create function pg_temp.rp() returns text language sql as $$ select string_agg(t.id_externo, ',' order by t.id_externo) from d, public.sugerir_repasses(d.c) s join public.transacoes t on t.id = s.compra_id where s.data = '2025-05-10' $$;
+create function pg_temp.decidir(l text, a boolean) returns void language sql as $$ select public.decidir_repasse((select c from d), (select id from public.transacoes where id_externo = 'rp1'), (select id from public.transacoes where id_externo = l), a) $$;
+select pg_temp.igual('sugere só compras próximas e de valor próximo', pg_temp.rp(), 'rp2,rp3');
+select pg_temp.falha('par fora das sugestões', $$select pg_temp.decidir('rp4', true)$$);
+select pg_temp.decidir('rp3', false); select pg_temp.igual('recusado não volta', pg_temp.rp(), 'rp2');
+select pg_temp.decidir('rp2', true); select pg_temp.igual('confirmado sai das sugestões', pg_temp.rp(), null);
+select public.cruzar(c) from d; select pg_temp.igual('transferência deixa de ser ganho e a compra conta uma vez', (select string_agg(natureza || valor, ',' order by valor) from public.movimentos where local in ('LOJA RP') or local ilike '%recebida%BIA SOUZA'), 'gasto59.40');
+insert into public.ganhos (controle_id, data, local, descricao, valor, categoria) select c, '2025-05-10', 'Bia RP', 'Ajuda', 60, 'Família' from d;
+update public.ganhos set transacao_id = (select id from public.transacoes where id_externo = 'rp1') where local = 'Bia RP';
+select pg_temp.igual('ganho lançado para a transferência também sai', (select count(*) from public.movimentos where local = 'Bia RP'), 0::bigint); delete from public.ganhos where local = 'Bia RP';
+select pg_temp.decidir('rp2', null); select pg_temp.igual('desfazer devolve o ganho e a sugestão', (select count(*) from public.movimentos where local ilike '%recebida%BIA SOUZA' and natureza = 'ganho')::text || pg_temp.rp(), '1rp2');
+select pg_temp.falha('gravar repasse direto', $$insert into public.repasses select c, gen_random_uuid(), gen_random_uuid(), 'Bia', true from d$$);
+select pg_temp.sou(2); select pg_temp.falha('lançador confirma', $$select pg_temp.decidir('rp2', true)$$);
+select pg_temp.sou(5); select pg_temp.falha('estranho vê sugestões', $$select * from public.sugerir_repasses('10000000-0000-0000-0000-000000000001')$$); select pg_temp.igual('estranho não vê repasses', (select count(*) from public.repasses), 0::bigint);
 select pg_temp.sou(1);
 insert into public.empresas select c, '11222333000181', 'LOJA LTDA', null, 'Loja' from d;
 select pg_temp.falha('CNPJ incompleto', $$insert into public.empresas select c, '123', 'LOJA LTDA', null, 'Loja' from d$$);
