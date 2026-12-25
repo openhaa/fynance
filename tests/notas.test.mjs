@@ -1,5 +1,8 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { chaveValida, aprender, vocabulario, preparar, marcarRepetidas, linhas, conferir, soma, repartir, valorItem, localConhecido, daMesmaNota, comEmpresa, quitacoes } from '../js/notas.js';
+import { crc16, lerBoleto, lerPix, formatarLinha } from '../js/pagamento.js';
+import { pixTeste, boletoTeste, montarPix, montarBoleto } from './codigos.mjs';
+import { contasAPagar } from '../js/regras.js';
+import { chaveValida, aprender, vocabulario, preparar, marcarRepetidas, linhas, conferir, soma, repartir, valorItem, localConhecido, daMesmaNota, comEmpresa, quitacoes, comPix } from '../js/notas.js';
 
 const montar = (p) => { const s = [...p].reverse().reduce((x, n, i) => x + n * (2 + (i % 8)), 0), d = 11 - (s % 11); return p + (d > 9 ? 0 : d); };
 const CNPJ = '11222333000181', CHAVE = montar(`352612${CNPJ}65001000000123112345678`.padEnd(43, '0'));
@@ -83,4 +86,24 @@ test('empresa nova recebe o nome oficial; a conhecida continua com o nome da pes
   const e = { cnpj: CNPJ, razao_social: 'Loja Exemplo', nome_fantasia: 'Exemplo', nome: 'Exemplo' };
   assert.equal(comEmpresa(preparar(doc({ local: 'LJ EX' }), nada, HOJE), e, nada).local, 'Exemplo');
   const sabe = aprender([], [{ ...e, nome: 'Lojinha' }]); assert.equal(comEmpresa(preparar(doc(), sabe, HOJE), e, sabe).local, 'Lojinha');
+});
+
+test('códigos de pagamento: só vale o que passa na conferência dos dígitos', () => {
+  assert.equal(crc16('123456789'), '29B1'); // valor de referência do CRC-16/CCITT-FALSE
+  // Exemplo público de linha digitável, com valor de R$ 1,00.
+  const banco = '00190.50095 40144.816069 06809.350314 3 37370000000100'; assert.equal(lerBoleto(banco).valor, 1); assert.equal(formatarLinha(lerBoleto(banco).linha), banco);
+  assert.equal(lerBoleto(banco.replace('40144', '40145')), null); assert.equal(lerBoleto(banco.replace(' 3 ', ' 4 ')), null);
+  assert.equal(boletoTeste.length, 48); assert.equal(lerBoleto(boletoTeste).valor, 82.6); assert.equal(lerBoleto(formatarLinha(boletoTeste)).linha, boletoTeste);
+  for (let i = 0; i < 48; i++) assert.equal(lerBoleto(boletoTeste.slice(0, i) + ((Number(boletoTeste[i]) + 1) % 10) + boletoTeste.slice(i + 1)), null, `dígito ${i} trocado`);
+  assert.equal(montarBoleto('848', '0000000100000000000000000000000000000000').length, 48);
+  assert.deepEqual(lerPix(` ${pixTeste}\n`), { codigo: pixTeste, nome: 'LOJA TESTE', valor: 82.6 }); assert.equal(lerPix(pixTeste.replace('82.60', '92.60')), null); assert.equal(lerPix(montarPix('X', '')).valor, null);
+  for (const t of ['', null, undefined, '000201', 'abc', '1'.repeat(44)]) { assert.equal(lerPix(t), null); assert.equal(lerBoleto(t), null); }
+});
+
+test('conta em aberto guarda os códigos, e o QR Code vai para a conta do mesmo valor', () => {
+  const conta = (total, extra = {}) => preparar({ tipo: 'conta', local: 'Água', cnpj: null, data: '2026-12-01', vencimento: '2027-01-10', total, desconto_geral: 0, pago: false, itens: [{ texto: 'AGUA', nome: 'Água', quantidade: 1, medida: 'UN', valor_unitario: total, valor: total, desconto: 0, categoria: 'Moradia', subcategoria: null }], ...extra }, aprender([]), '2026-12-25');
+  const a = conta(50), b = conta(82.6, { linha_digitavel: formatarLinha(boletoTeste), pix: 'lido errado' }); comPix([a, b], pixTeste);
+  assert.equal(a.pix, null); assert.equal(b.pix, pixTeste); const [l] = linhas(b, 'c'); assert.equal(l.pix, pixTeste); assert.equal(l.codigo_barras, boletoTeste);
+  const paga = conta(82.6, { pago: true, pix: pixTeste }); assert.equal(linhas(paga, 'c')[0].pix, null);
+  assert.equal(contasAPagar([{ ...l, id: '1', valor_total: 82.6 }])[0].pix, pixTeste);
 });

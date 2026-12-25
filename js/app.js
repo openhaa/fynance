@@ -1,5 +1,6 @@
 import * as db from './dados.js';
 import { h, icone, botaoIcone, marca, seletorTema, nomeMes, somaMes } from './ui.js';
+import { codigosDaConta } from './tela-pagar.js';
 import { telaResumo } from './tela-resumo.js';
 import { telaMetricas } from './tela-metricas.js';
 import { abrirNota, notaPendente } from './tela-nota.js';
@@ -210,13 +211,13 @@ const lerNota = () => abrirNota(E, { abrirJanela, avisar, tentar, unicos, sugest
 
 // Dá a conta como paga no dia escolhido. O vencimento continua guardado.
 function pagar(conta) {
-  abrirJanela('Registrar pagamento', formulario(async (d) => {
+  const codigos = codigosDaConta(conta, { avisar, tentar, mudou: (linha) => E.gastos.forEach((g) => { if (conta.ids.includes(g.id)) Object.assign(g, linha); }) });
+  abrirJanela('Pagar conta', h('p', {}, `${conta.ids.length > 1 ? conta.local : `${conta.descricao}, ${conta.local}`}: ${reais(conta.total)}, com vencimento em ${dataBR(conta.data)}.`), codigos, formulario(async (d) => {
     if (d.data > hojeISO()) throw new Error('A data do pagamento não pode ser no futuro.');
     await db.alterarVarios('gastos', conta.ids, { a_pagar: false, data: d.data, vencimento: conta.data });
     await db.rpc('cruzar', { controle: E.atual.id });
     janela.close(); avisar('Conta paga.'); await recarregar();
-  }, h('p', {}, `${conta.ids.length > 1 ? conta.local : `${conta.descricao}, ${conta.local}`}: ${reais(conta.total)}, com vencimento em ${dataBR(conta.data)}.`),
-  campo('Paga em', 'data', { type: 'date', required: true, max: hojeISO(), value: conta.data < hojeISO() ? conta.data : hojeISO() }), enviarBtn('Confirmar pagamento')));
+  }, h('h3', {}, 'Já pagou?'), campo('Paga em', 'data', { type: 'date', required: true, max: hojeISO(), value: conta.data < hojeISO() ? conta.data : hojeISO() }), enviarBtn('Confirmar pagamento')));
 }
 
 function editar(tabela, l = null) {

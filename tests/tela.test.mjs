@@ -126,9 +126,27 @@ try {
   await aba(p, 'Resumo'); await p.getByText('Vence em 3 dias').waitFor();
   if (pasta) for (const t of ['claro', 'escuro']) for (const w of [390, 1200]) { await p.evaluate((x) => TEMA.definir(x), t); await p.setViewportSize({ width: w, height: 1000 }); await p.waitForTimeout(250); await p.screenshot({ path: `${pasta}/contas-${t}-${w}.png` }); }
   await p.evaluate(() => TEMA.definir('auto')); await p.setViewportSize({ width: 390, height: 800 });
-  await p.getByRole('button', { name: /^Paguei Multa/ }).click(); await p.getByLabel('Paga em').waitFor(); await p.getByRole('button', { name: 'Fechar' }).click();
+  await p.getByRole('button', { name: /^Pagar Multa/ }).click(); await p.getByLabel('Paga em').waitFor();
+  // Códigos: um número errado é recusado; colado ou lido da foto, o código fica na conta.
+  const { pixTeste, boletoTeste } = await import('./codigos.mjs'); await p.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await p.getByLabel('Código de barras ou Pix').fill(boletoTeste.replace(/.$/, (c) => String((Number(c) + 1) % 10))); await p.getByRole('button', { name: 'Salvar código' }).click(); await p.getByText('Este código não confere').waitFor();
+  await p.getByLabel('Código de barras ou Pix').fill(boletoTeste); await p.getByRole('button', { name: 'Salvar código' }).click(); await p.getByRole('button', { name: 'Copiar código de barras' }).click(); await p.getByText('Código de barras copiado.').waitFor();
+  assert.equal(await p.evaluate(() => navigator.clipboard.readText()), boletoTeste);
+  const foto = await p.evaluate(async (codigo) => { await new Promise((ok) => { const s = document.createElement('script'); s.src = 'vendor/qrcode.js'; s.onload = ok; document.head.append(s); }); const q = qrcode(0, 'M'); q.addData(codigo); q.make();
+    const n = q.getModuleCount(), c = document.createElement('canvas'), x = c.getContext('2d'); c.width = 1200; c.height = 3000; x.fillStyle = '#eee'; x.fillRect(0, 0, 1200, 3000); x.fillStyle = '#000'; for (let l = 0; l < n; l++) for (let k = 0; k < n; k++) if (q.isDark(l, k)) x.fillRect(150 + k * 6, 2300 + l * 6, 6, 6); return c.toDataURL('image/jpeg', 0.8).split(',')[1]; }, pixTeste);
+  await p.getByText('Trocar ou adicionar código').click(); await p.getByLabel('Ler QR Code do Pix').setInputFiles({ name: 'qr.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(foto, 'base64') });
+  await p.getByRole('button', { name: 'Copiar Pix' }).click(); await p.getByText('Pix copiado.').waitFor(); assert.equal(await p.evaluate(() => navigator.clipboard.readText()), pixTeste);
+  assert.deepEqual(await p.evaluate(() => { const g = T.gastos.find((x) => x.a_pagar); return [g.pix, g.codigo_barras]; }), [pixTeste, boletoTeste]);
+  await p.locator('.pix canvas').waitFor(); if (pasta) for (const t of ['claro', 'escuro']) for (const w of [390, 1200]) { await p.evaluate((x) => TEMA.definir(x), t); await p.setViewportSize({ width: w, height: 900 }); await p.waitForTimeout(250); await p.screenshot({ path: `${pasta}/pagar-${t}-${w}.png` }); }
+  await p.evaluate(() => TEMA.definir('auto')); await p.setViewportSize({ width: 390, height: 800 }); await p.getByRole('button', { name: 'Fechar' }).click();
   await ler([{ ...multa, tipo: 'recibo', vencimento: null, data: daqui(0), pago: true }]); assert.notEqual(await p.getByLabel('É o pagamento de uma conta?').inputValue(), ''); await p.getByText('1 conta paga').waitFor(); if (pasta) await p.screenshot({ path: `${pasta}/quitar.png` });
   await p.getByRole('button', { name: 'Salvar' }).click(); await p.waitForFunction(() => !T.gastos.some((g) => g.a_pagar)); assert.deepEqual(await p.evaluate(() => T.gastos.filter((g) => /^Multa/.test(g.descricao)).length), 1);
+  // Conta digitalizada em PDF: o QR Code é lido da foto da página, e o texto errado é descartado.
+  const papel = await PDFDocument.create(), pg1 = papel.addPage([600, 1500]); pg1.drawImage(await papel.embedJpg(Buffer.from(foto, 'base64')), { x: 0, y: 0, width: 600, height: 1500 });
+  await p.evaluate((x) => { LER.push(() => ({ documentos: [x] })); }, { ...multa, local: 'Água', cnpj: null, total: 82.6, pix: pixTeste.slice(0, -1) + 'x', linha_digitavel: boletoTeste, itens: [{ ...multa.itens[0], nome: 'Conta de água', valor: 82.6, valor_unitario: 82.6 }] });
+  await aba(p, 'Gastos'); await p.getByRole('button', { name: 'Lançar gasto' }).first().click(); await p.getByRole('button', { name: 'Ler nota por foto ou PDF' }).click();
+  await p.getByLabel(/Tirar foto/).setInputFiles({ name: 'conta.pdf', mimeType: 'application/pdf', buffer: Buffer.from(await papel.save()) }); await p.getByText('Para pagar: Pix para LOJA TESTE e código de barras.').waitFor(); if (pasta) await p.screenshot({ path: `${pasta}/conta-lida.png` });
+  await p.getByRole('button', { name: 'Salvar' }).click(); await p.waitForFunction((x) => T.gastos.some((g) => g.a_pagar && g.pix === x), pixTeste);
   // CNPJ digitado e data futura no lançamento à mão.
   await aba(p, 'Gastos'); await p.getByRole('button', { name: 'Lançar gasto' }).first().click(); await p.getByLabel('Local ou CNPJ').fill('11.222.333/0001-81'); await p.getByLabel('Local ou CNPJ').blur(); await p.getByText('Razão social: Detran Exemplo').waitFor();
   await p.getByLabel('Data').fill(daqui(5)); await p.getByLabel('Data').blur(); assert.equal(await p.getByLabel('Situação').inputValue(), 'pagar'); if (pasta) await p.screenshot({ path: `${pasta}/lancar-conta.png` }); await p.getByRole('button', { name: 'Fechar' }).click();

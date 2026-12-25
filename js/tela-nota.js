@@ -3,8 +3,10 @@ import * as db from './dados.js';
 import { h, icone } from './ui.js';
 import { reais, numero, hojeISO, dataBR, podeEditar } from './regras.js';
 import { campoCategoria } from './campo-categoria.js';
+import { pixDaFoto } from './ler-qr.js';
+import { lerPix } from './pagamento.js';
 import { consultar, formatarCnpj, opcoesNome } from './empresas.js';
-import { aprender, vocabulario, classificarItem, preparar, marcarRepetidas, linhas, conferir, soma, valorItem, repartir, centavos, comEmpresa } from './notas.js';
+import { aprender, vocabulario, classificarItem, preparar, comPix, marcarRepetidas, linhas, conferir, soma, valorItem, repartir, centavos, comEmpresa } from './notas.js';
 
 const LADO = 2400, MAX_PARTES = 20, br = (n) => String(Number(n)).replace('.', ',');
 let envio = null; // sobrevive ao fechar a janela, para não ler (e pagar) de novo
@@ -18,18 +20,25 @@ async function reduzir(arquivo) {
   c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); img.close();
   const blob = await new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.85));
   if (!blob) throw new Error('Não consegui preparar a foto.');
-  return { tipo: 'image/jpeg', data: await base64(blob) };
+  return { tipo: 'image/jpeg', data: await base64(blob), fotos: [arquivo] };
 }
 // O leitor de PDF só é baixado quando alguém envia um PDF.
 const abrirPDF = () => window.PDFLib || new Promise((ok, erro) => { const s = document.createElement('script'); s.src = 'vendor/pdf-lib.min.js'; s.onload = () => ok(window.PDFLib); s.onerror = () => { s.remove(); erro(new Error('Sem conexão com a internet.')); }; document.head.append(s); });
+// Página digitalizada é uma foto dentro do PDF: é nela que se procura o QR Code do Pix.
+function fotosDaPagina(pagina, { PDFName, PDFDict, PDFRawStream }) {
+  try {
+    const xs = pagina.node.Resources()?.lookupMaybe(PDFName.of('XObject'), PDFDict); if (!xs) return [];
+    return xs.keys().map((k) => xs.lookup(k)).filter((o) => o instanceof PDFRawStream && /DCTDecode\s*\]?$/.test(String(o.dict.get(PDFName.of('Filter')))) && o.contents.length > 5000).map((o) => new Blob([o.contents], { type: 'image/jpeg' })).slice(0, 4);
+  } catch { return []; }
+}
 async function paginas(arquivo) {
-  const { PDFDocument } = await abrirPDF();
+  const PDFLib = await abrirPDF(), { PDFDocument } = PDFLib;
   let pdf; try { pdf = await PDFDocument.load(await arquivo.arrayBuffer()); } catch { throw new Error('Não consegui abrir o PDF. Ele pode ter senha.'); }
   if (pdf.getPageCount() > MAX_PARTES) throw new Error(`O PDF tem mais de ${MAX_PARTES} páginas.`);
   const partes = [];
   for (const i of pdf.getPageIndices()) {
     const um = await PDFDocument.create(); um.addPage((await um.copyPages(pdf, [i]))[0]);
-    partes.push({ tipo: 'application/pdf', data: await base64(new Blob([await um.save()])) });
+    partes.push({ tipo: 'application/pdf', data: await base64(new Blob([await um.save()])), fotos: fotosDaPagina(pdf.getPage(i), PDFLib) });
   }
   return partes;
 }
@@ -72,7 +81,7 @@ export function abrirNota(E, d) {
       t.estado = 'agora'; mostrarLeitura(este);
       try {
         t.docs = (await db.lerNota({ controle: este.controle, hoje: hojeISO(), ...este.lista, partes: t.partes.map(({ tipo, data }) => ({ tipo, data })) })).documentos;
-        t.estado = 'feita'; t.partes = null;
+        t.estado = 'feita'; t.fotos = t.partes.flatMap((p) => p.fotos); t.partes = null;
       } catch (e) { t.estado = 'falhou'; t.erro = e.message; }
       mostrarLeitura(este);
     };
@@ -86,7 +95,13 @@ export function abrirNota(E, d) {
     const docs = este.tarefas.flatMap((t) => t.docs || []);
     if (E.atual?.id !== este.controle) { envio = null; return; }
     if (!docs.length) { envio = null; if (d.aberta()) escolher('Não encontrei nenhuma nota. Tente uma foto mais nítida.'); return; }
-    const sabe = aprender(E.gastos, E.empresas); let notas = docs.map((x) => preparar(x, sabe));
+    const sabe = aprender(E.gastos, E.empresas); let notas = [];
+    // Só procura o QR Code nas contas em aberto que ainda estão sem o Pix.
+    for (const t of este.tarefas) {
+      const destas = (t.docs || []).map((x) => preparar(x, sabe)); notas.push(...destas);
+      for (const foto of t.fotos || []) if (destas.some((n) => n.a_pagar && !n.pix)) comPix(destas, await pixDaFoto(foto).catch(() => null));
+      t.fotos = null;
+    }
     // Nome oficial de cada CNPJ. Se a consulta falhar, fica o nome impresso na nota.
     este.lendo = este.consultando = true; mostrarLeitura(este);
     const achadas = new Map(E.empresas.map((e) => [e.cnpj, e]));
@@ -167,14 +182,15 @@ export function abrirNota(E, d) {
       const situacao = h('select', { onchange: (ev) => { nota.a_pagar = ev.target.value === 'pagar'; mostrarParcelas(); } }, h('option', { value: 'paga' }, 'Paga'), h('option', { value: 'pagar' }, 'A pagar'));
       situacao.value = nota.a_pagar ? 'pagar' : 'paga';
       const parcelas = campo('Parcelas (1 = à vista)', { value: String(nota.parcelas), inputmode: 'numeric', oninput: (ev) => { nota.parcelas = /^\d+$/.test(ev.target.value.trim()) ? Number(ev.target.value) : NaN; mudou(); } });
-      const mostrarParcelas = () => { parcelas.hidden = nota.a_pagar; mudou(); };
+      const pagarCom = h('p', { class: 'fraco' }, nota.pix || nota.boleto ? `Para pagar: ${[nota.pix && `Pix para ${lerPix(nota.pix).nome || 'recebedor não informado'}`, nota.boleto && 'código de barras'].filter(Boolean).join(' e ')}. Os códigos ficam no Resumo.` : 'Não li um código de pagamento. Dá para adicionar depois, no Resumo.');
+      const mostrarParcelas = () => { parcelas.hidden = nota.a_pagar; pagarCom.hidden = !nota.a_pagar; mudou(); };
       const conta = nota.quitacoes.length > 0 && campo('É o pagamento de uma conta?', { onchange: (ev) => quitar(ev.target.value) }, 'select');
       if (conta) { const s = conta.querySelector('select'); s.append(h('option', { value: '' }, 'Não, é outro gasto'), ...nota.quitacoes.map((c, i) => h('option', { value: String(i) }, `${c.ids.length > 1 ? c.local : c.descricao}, vence em ${dataBR(c.data)}`))); s.value = nota.quita ? String(nota.quitacoes.indexOf(nota.quita)) : ''; }
       usarNome(nota.local); compra.hidden = Boolean(nota.quita);
       dentro.append(h('div', { class: 'dupla' }, h('label', {}, 'Local', local),
         campo('Data', { type: 'date', value: nota.data, oninput: (ev) => { nota.data = ev.target.value; } })),
         nota.empresa ? h('p', { class: 'fraco' }, `${nota.empresa.razao_social}, CNPJ ${formatarCnpj(nota.cnpj)}`) : '', nomes, conta || '', compra);
-      compra.append(h('div', { class: 'dupla' }, h('label', {}, 'Situação', situacao), parcelas), porMes, lista, fecha);
+      compra.append(h('div', { class: 'dupla' }, h('label', {}, 'Situação', situacao), parcelas), pagarCom, porMes, lista, fecha);
       dentro.hidden = !nota.usar; encher(); mostrarParcelas();
       return h('section', { class: 'nota-lida' }, h('label', { class: 'marcar' }, usar, h('span', { class: 'meio' }, titulo, h('small', {}, `${nota.itens.length} ${nota.itens.length === 1 ? 'item' : 'itens'}${nota.pagamento ? ` · ${nota.pagamento}` : ''}`)), h('span', { class: 'valor' }, reais(nota.total ?? soma(nota.itens)))),
         nota.avisos.length ? h('ul', { class: 'avisos-nota' }, nota.avisos.map((a) => h('li', {}, a))) : null, dentro);

@@ -2,6 +2,7 @@
 import { reais, dataBR, hojeISO, semAcento, contasAPagar, diasAte } from './regras.js';
 import { caminhos } from './categorias.js';
 import { cnpjValido } from './empresas.js';
+import { lerBoleto, lerPix } from './pagamento.js';
 
 export const centavos = (n) => Math.round((Number(n) + Number.EPSILON) * 100 + 1e-7) / 100;
 export const valorItem = (i) => centavos(centavos(i.quantidade * i.valor_unitario) - i.desconto);
@@ -92,7 +93,8 @@ export function preparar(doc, sabe, hoje = hojeISO()) {
   if (doc.alerta) avisos.push(doc.alerta);
   const cnpj = cnpjValido(chave ? chave.slice(6, 20) : doc.cnpj), lido = doc.local || '';
   const local = (cnpj && sabe.lojas.get(cnpj)) || localConhecido(lido, sabe.locais), conhecido = Boolean(cnpj && sabe.lojas.has(cnpj)) || sabe.locais.has(local);
-  return { chave: chave || [String(doc.cnpj || '').replace(/\D/g, '') || semAcento(local), data, doc.total ?? soma(itens)].join('_').replace(/\|/g, ' '), local, lido, conhecido, cnpj, tipo: doc.tipo, a_pagar, vencimento: dataValida(doc.vencimento) ? doc.vencimento : null, quitacoes: [], quita: null, data, total: doc.total, pagamento: doc.pagamento || '', parcelas: doc.parcelas > 1 && doc.parcelas <= 120 ? Math.round(doc.parcelas) : 1, avisos, itens, usar };
+  return { chave: chave || [String(doc.cnpj || '').replace(/\D/g, '') || semAcento(local), data, doc.total ?? soma(itens)].join('_').replace(/\|/g, ' '), local, lido, conhecido, cnpj, tipo: doc.tipo, a_pagar, vencimento: dataValida(doc.vencimento) ? doc.vencimento : null, quitacoes: [], quita: null, data, total: doc.total, pagamento: doc.pagamento || '', parcelas: doc.parcelas > 1 && doc.parcelas <= 120 ? Math.round(doc.parcelas) : 1, avisos, itens, usar,
+    boleto: lerBoleto(doc.linha_digitavel)?.linha || null, pix: lerPix(doc.pix)?.codigo || null };
 }
 
 // O nome oficial entra quando a loja é nova. Quem já tem nome na lista da pessoa continua com ele.
@@ -132,7 +134,12 @@ export function marcarRepetidas(notas, gastos, podeQuitar = true) {
 
 // O texto impresso fica no identificador: é ele que ensina o nome na próxima nota.
 export const linhas = (nota, controle) => nota.itens.map((i, n) => ({ controle_id: controle, fonte: 'nota', id_externo: `${nota.chave}|${n + 1}|${i.texto.slice(0, 160)}`, data: nota.data, local: nota.local.trim(), descricao: i.nome.trim(),
-  quantidade: i.quantidade, medida: i.medida.trim() || 'UN', valor_unitario: i.valor_unitario, desconto_total: i.desconto, tipo_custo: i.tipo_custo, categoria: i.categoria.trim(), subcategoria: i.subcategoria.trim() || null, pagamento: nota.pagamento || null, parcelas: nota.a_pagar ? 1 : nota.parcelas, a_pagar: nota.a_pagar, vencimento: nota.a_pagar ? nota.data : nota.vencimento }));
+  quantidade: i.quantidade, medida: i.medida.trim() || 'UN', valor_unitario: i.valor_unitario, desconto_total: i.desconto, tipo_custo: i.tipo_custo, categoria: i.categoria.trim(), subcategoria: i.subcategoria.trim() || null, pagamento: nota.pagamento || null, parcelas: nota.a_pagar ? 1 : nota.parcelas, a_pagar: nota.a_pagar, vencimento: nota.a_pagar ? nota.data : nota.vencimento, codigo_barras: (nota.a_pagar && nota.boleto) || null, pix: (nota.a_pagar && nota.pix) || null }));
+// O QR Code achado na foto é da conta de mesmo valor. Sem valor no código, só quando há uma conta só.
+export function comPix(notas, codigo) {
+  const pix = lerPix(codigo), contas = notas.filter((n) => n.a_pagar && !n.pix); if (!pix) return;
+  const n = pix.valor ? contas.find((c) => perto(c.total ?? soma(c.itens), pix.valor)) : contas.length === 1 && contas[0]; if (n) n.pix = pix.codigo;
+}
 // Itens da mesma nota: as parcelas valem para a compra inteira.
 export const daMesmaNota = (g, gastos) => { const chave = g.fonte === 'nota' && g.id_externo?.split('|')[0]; return chave ? gastos.filter((x) => x.fonte === 'nota' && x.id_externo?.startsWith(`${chave}|`)) : [g]; };
 
