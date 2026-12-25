@@ -14,12 +14,17 @@ Se houver mais de uma compra possível, o lançamento vai para **Conferir**.
 Em **Importar**, quem usa o [Dryver](https://dryver.ynfra.pro) entra uma vez com o usuário de lá e coleta quando quiser. O navegador lê direto do banco do Dryver, com a permissão da própria pessoa, e grava só no controle escolhido (`js/dryver.js`, `banco/005-dryver.sql`, `banco/006-pix-de-passageiros.sql`, `banco/007-pagamento-misto.sql`).
 O Dryver manda nesses registros: correções e exclusões de lá chegam na coleta seguinte. Pedágios da fatura, Pix de passageiros e repasses da Uber não contam em dobro.
 
+## Leitura de notas
+Em **Lançar gasto**, a pessoa envia fotos ou PDFs de notas, contas e recibos. A função `supabase/functions/ler-nota` lê os itens e a pessoa confere antes de salvar (`js/tela-nota.js`, regras em `js/notas.js`).
+Os nomes sugeridos vêm dos itens que ela já lançou, e cada nome corrigido vale para as próximas notas. As imagens não ficam guardadas no Fynance. A função usa o segredo `ANTHROPIC_API_KEY`, criado no painel do Supabase.
+PDFs são divididos no navegador com [pdf-lib](https://github.com/Hopding/pdf-lib) (MIT).
+
 ## Interface
 Cores e logo seguem a identidade visual do Fynance; os tons ficam no começo de `styles.css`. Há tema claro e escuro, em `js/tema.js`; sem escolha salva, segue o aparelho. As barras têm a ponta inclinada das barras do logo.
 A revisão usou como guia [impeccable](https://github.com/pbakaus/impeccable), [unslop](https://github.com/heydamir/unslop) (Damir Sokolovsky, CC BY 4.0), [hallmark](https://github.com/Nutlope/hallmark) e [ui-ux-pro-max](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill). Fonte Figtree (OFL) e ícones Lucide (ISC), servidos pelo próprio site.
 
 ## Testes
-- `node --test tests/regras.test.mjs tests/metricas.test.mjs tests/dryver.test.mjs`
+- `node --test tests/regras.test.mjs tests/metricas.test.mjs tests/dryver.test.mjs tests/notas.test.mjs`
 - `node tests/tela.test.mjs` (precisa do Playwright)
 - `psql -f tests/banco.sql` em um Postgres 16 vazio e descartável
 
