@@ -63,6 +63,9 @@ export const contas = (c) => ok(sb.from('contas').select('*').eq('controle_id', 
 export const gravarConta = (linha) => ok(sb.from('contas').upsert(linha, { onConflict: 'controle_id,pessoa,instituicao', ignoreDuplicates: true }));
 export const apagarConta = ({ controle_id, pessoa, instituicao }) => umaLinha(sb.from('contas').delete().eq('controle_id', controle_id).eq('pessoa', pessoa).eq('instituicao', instituicao).select('pessoa'));
 export const pagamentos = (c) => todos('pagamentos', c, '*', {}, 'criado_em');
+export const repasses = (c) => ok(sb.from('repasses').select('*').eq('controle_id', c).eq('aceito', true).order('criado_em', { ascending: false }).limit(1000));
+export const sugerirRepasses = (controle) => rpc('sugerir_repasses', { controle });
+export const decidirRepasse = (controle, transferencia, compra, aceita) => rpc('decidir_repasse', { controle, transferencia, compra, aceita });
 export const dividir = (controle, itens, partes) => rpc('dividir', { controle, itens, partes: partes || [] });
 export const alterar = (t, id, linha) => umaLinha(sb.from(t).update(linha).eq('id', id).select('id'));
 export const alterarVarios = (t, ids, linha) => umaLinha(sb.from(t).update(linha).in('id', ids).select('id'));

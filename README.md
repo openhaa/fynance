@@ -27,6 +27,8 @@ Cada gasto pode dizer quem pagou e por qual instituição (`banco/013-quem-pagou
 
 Uma compra pode ser paga por vários meios (`banco/014-dividir-pagamento.sql`). Os itens continuam uma vez só, e cada parte (forma, valor, parcelas, quem pagou e instituição) é ligada à sua própria cobrança. Dinheiro e vale não procuram cobrança.
 
+Quando alguém transfere o dinheiro e a compra sai na conta de quem recebeu, a tela **Conferir** sugere os pares (`banco/015-dinheiro-de-outra-pessoa.sql`). Só depois da confirmação a transferência deixa de contar como ganho e a compra passa para o nome de quem mandou.
+
 A conta a pagar guarda a linha digitável e o Pix copia e cola (`banco/011-codigos-de-pagamento.sql`, `js/pagamento.js`). Os dígitos são conferidos antes de gravar, o QR Code é lido no próprio aparelho (`js/ler-qr.js`), e o site só mostra e copia os códigos: o pagamento é feito no aplicativo do banco. Bibliotecas em `vendor/`: jsQR (Apache 2.0), zxing-wasm (MIT, para a câmera) e qrcode-generator (MIT).
 
 ## Interface

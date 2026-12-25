@@ -191,7 +191,8 @@ export function contasDe(contas, movs) {
   const ordem = (a, b) => a.localeCompare(b, 'pt-BR');
   return new Map([...r].sort((a, b) => ordem(a[0], b[0])).map(([p, is]) => [p, [...is].sort(ordem)]));
 }
-export const dePagador = (l) => (l.partes ? l.partes.map((p) => [p.forma, p.instituicao].filter(Boolean).join(' ')).join(' + ') : [l.pagador, l.instituicao].filter(Boolean).join(', '));
+// Com o dinheiro de outra pessoa, ela é a responsável, e a conta usada aparece depois.
+export const dePagador = (l) => (l.dinheiro_de ? `${l.dinheiro_de}, pela conta de ${[l.pagador, l.instituicao].filter(Boolean).join(', ') || 'outra pessoa'}` : l.partes ? l.partes.map((p) => [p.forma, p.instituicao].filter(Boolean).join(' ')).join(' + ') : [l.pagador, l.instituicao].filter(Boolean).join(', '));
 export const mesmasPartes = (a, b) => { const s = (ps) => JSON.stringify((ps || []).map((p) => [p.forma, p.pagador || null, p.instituicao || null, Number(p.valor), p.parcelas]).map(String).sort()); return s(a) === s(b); };
 
 // Contas sem prova de pagamento, da mais antiga para a mais nova. Os itens da mesma nota formam uma conta só.
