@@ -25,6 +25,8 @@ A compra guarda o número de parcelas (`banco/008-parcelas.sql`) e o site mostra
 
 Cada gasto pode dizer quem pagou e por qual instituição (`banco/013-quem-pagou.sql`, `js/campo-pagador.js`). As opções de cada controle ficam em **Pessoas**, em Contas e cartões. A fatura e o extrato importados também têm dono, e um gasto só é ligado à cobrança da mesma pessoa e da mesma instituição.
 
+Uma compra pode ser paga por vários meios (`banco/014-dividir-pagamento.sql`). Os itens continuam uma vez só, e cada parte (forma, valor, parcelas, quem pagou e instituição) é ligada à sua própria cobrança. Dinheiro e vale não procuram cobrança.
+
 A conta a pagar guarda a linha digitável e o Pix copia e cola (`banco/011-codigos-de-pagamento.sql`, `js/pagamento.js`). Os dígitos são conferidos antes de gravar, o QR Code é lido no próprio aparelho (`js/ler-qr.js`), e o site só mostra e copia os códigos: o pagamento é feito no aplicativo do banco. Bibliotecas em `vendor/`: jsQR (Apache 2.0), zxing-wasm (MIT, para a câmera) e qrcode-generator (MIT).
 
 ## Interface

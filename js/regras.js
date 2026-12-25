@@ -121,13 +121,15 @@ export function lerPacote(texto) {
   })]));
 }
 
-// Compra parcelada vira uma linha por mês. A conta acumulada faz as parcelas somarem o total exato, sem sobrar centavos.
+// Compra paga em partes: cada mês leva a fração do que se paga nele. Compra parcelada vira uma linha por mês. A conta acumulada faz as parcelas somarem o total exato, sem sobrar centavos.
 export function parcelar(gastos) {
   const andamento = {};
   return gastos.flatMap((g) => {
-    const n = Number(g.parcelas) || 1; if (n < 2) return [g];
-    const compra = `${g.data}|${g.local}|${n}`, antes = andamento[compra] || 0, depois = andamento[compra] = antes + Math.round(Number(g.valor_total) * 100);
-    const ate = (cents, k) => Math.round((cents * k) / n), [ano, mes, dia] = g.data.split('-').map(Number);
+    const n = g.partes ? Math.max(...g.partes.map((p) => p.parcelas)) : Number(g.parcelas) || 1; if (n < 2) return [g];
+    // Fração da compra já paga até a parcela k.
+    const pago = g.partes ? g.partes.reduce((s, p) => s + Number(p.valor), 0) : 1, fracao = (k) => (g.partes ? g.partes.reduce((s, p) => s + (Number(p.valor) * Math.min(k, p.parcelas)) / p.parcelas, 0) / pago : k / n);
+    const compra = g.compra || `${g.data}|${g.local}|${n}`, antes = andamento[compra] || 0, depois = andamento[compra] = antes + Math.round(Number(g.valor_total) * 100);
+    const ate = (cents, k) => Math.round(g.partes ? cents * fracao(k) : (cents * k) / n), [ano, mes, dia] = g.data.split('-').map(Number);
     return Array.from({ length: n }, (_, i) => {
       const ultimo = new Date(Date.UTC(ano, mes + i, 0)).getUTCDate(), quando = new Date(Date.UTC(ano, mes - 1 + i, Math.min(dia, ultimo)));
       return { ...g, data: quando.toISOString().slice(0, 10), valor_total: (ate(depois, i + 1) - ate(depois, i) - ate(antes, i + 1) + ate(antes, i)) / 100, parcela: `${i + 1}/${n}` };
@@ -180,6 +182,7 @@ export function porMes(movs, hoje) {
 
 // Instituições oferecidas a quem ainda não cadastrou as suas.
 export const BANCOS = ['Banco do Brasil', 'Banco Inter', 'Banco Pan', 'Bradesco', 'C6 Bank', 'Caixa', 'Dinheiro', 'Itaú', 'Mercado Pago', 'Nubank', 'PagBank', 'PicPay', 'RecargaPay', 'Santander', 'Sicoob', 'Sicredi'];
+export const FORMAS_PAGAMENTO = ['Dinheiro', 'Pix', 'Crédito', 'Débito', 'Boleto', 'Vale', 'Outro'];
 // Instituições de cada pessoa: as cadastradas e as que já apareceram em algum lançamento.
 export function contasDe(contas, movs) {
   const r = new Map(), junta = (p, i) => { if (!p) return; if (!r.has(p)) r.set(p, new Set()); if (i) r.get(p).add(i); };
@@ -188,7 +191,8 @@ export function contasDe(contas, movs) {
   const ordem = (a, b) => a.localeCompare(b, 'pt-BR');
   return new Map([...r].sort((a, b) => ordem(a[0], b[0])).map(([p, is]) => [p, [...is].sort(ordem)]));
 }
-export const dePagador = (l) => [l.pagador, l.instituicao].filter(Boolean).join(', ');
+export const dePagador = (l) => (l.partes ? l.partes.map((p) => [p.forma, p.instituicao].filter(Boolean).join(' ')).join(' + ') : [l.pagador, l.instituicao].filter(Boolean).join(', '));
+export const mesmasPartes = (a, b) => { const s = (ps) => JSON.stringify((ps || []).map((p) => [p.forma, p.pagador || null, p.instituicao || null, Number(p.valor), p.parcelas]).map(String).sort()); return s(a) === s(b); };
 
 // Contas sem prova de pagamento, da mais antiga para a mais nova. Os itens da mesma nota formam uma conta só.
 export function contasAPagar(gastos) {

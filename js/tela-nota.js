@@ -3,7 +3,7 @@ import * as db from './dados.js';
 import { h, icone } from './ui.js';
 import { reais, numero, hojeISO, dataBR, podeEditar } from './regras.js';
 import { campoCategoria } from './campo-categoria.js';
-import { campoPagador } from './campo-pagador.js';
+import { campoPagamento } from './campo-pagador.js';
 import { pixDaFoto, abrirCamera } from './ler-qr.js';
 import { lerPix } from './pagamento.js';
 import { consultar, formatarCnpj, opcoesNome } from './empresas.js';
@@ -151,14 +151,15 @@ export function abrirNota(E, d) {
     const erro = h('p', { class: 'erro-form', role: 'alert', hidden: true }), total = h('p', { class: 'total', 'aria-live': 'polite' });
     const salvar = h('button', { type: 'button', class: 'forte', onclick: () => d.tentar(async () => {
       erro.hidden = true; const usadas = este.notas.filter((n) => n.usar && n.itens.length);
-      for (const n of usadas) { const falta = conferir(n); if (falta) throw new Error(usadas.length > 1 ? `${n.local || 'Nota'}: ${falta}` : falta); }
-      const novas = usadas.filter((n) => !n.quita).flatMap((n) => linhas(n, este.controle)), pagas = usadas.filter((n) => n.quita);
+      for (const n of usadas) { const falta = conferir(n); n.partes = !falta && n.pagou && (!n.a_pagar || n.quita) ? n.pagou.partes() : null; if (falta) throw new Error(usadas.length > 1 ? `${n.local || 'Nota'}: ${falta}` : falta); }
+      const novas = usadas.filter((n) => !n.quita).flatMap((n) => { const ls = linhas(n, este.controle); if (n.partes) { for (const x of ls) { x.id = crypto.randomUUID(); x.parcelas = 1; } n.ids = ls.map((x) => x.id); } return ls; }), pagas = usadas.filter((n) => n.quita);
       if (new Set(pagas.map((n) => n.quita)).size < pagas.length) throw new Error('Duas notas estão pagando a mesma conta. Deixe só uma.');
       if (novas.length) await db.inserir('gastos', novas);
       envio = null; d.fechar();
       d.avisar([novas.length && `${novas.length} ${novas.length === 1 ? 'item salvo' : 'itens salvos'}.`, pagas.length && `${pagas.length} ${pagas.length === 1 ? 'conta paga' : 'contas pagas'}.`].filter(Boolean).join(' '));
       try {
         for (const n of pagas) await db.alterarVarios('gastos', n.quita.ids, { a_pagar: false, data: n.data, vencimento: n.quita.data, pagador: n.pagador || null, instituicao: n.instituicao || null });
+        for (const n of usadas) if (n.partes) await db.dividir(este.controle, n.quita?.ids || n.ids, n.partes);
         const empresas = new Map(usadas.filter((n) => n.empresa).map((n) => [n.cnpj, { controle_id: este.controle, cnpj: n.cnpj, razao_social: n.empresa.razao_social, nome_fantasia: n.empresa.nome_fantasia, nome: n.local.trim() }]));
         if (empresas.size) await db.gravarEmpresas([...empresas.values()]);
       } catch (e) { d.avisar(e.message, true); }
@@ -190,7 +191,8 @@ export function abrirNota(E, d) {
       const porMes = h('p', { class: 'fraco por-mes', role: 'status' });
       const fecha = h('div', { class: 'fecha', role: 'status' }), lista = h('ul', { class: 'itens-nota' }), dentro = h('div', { class: 'dentro-nota' });
       const mudou = () => {
-        porMes.textContent = !nota.a_pagar && nota.parcelas > 1 ? `${nota.parcelas} parcelas de cerca de ${reais(soma(nota.itens) / nota.parcelas)}, uma por mês` : '';
+        nota.pagou.conferir();
+        porMes.textContent = !nota.a_pagar && !nota.pagou.dividido() && nota.parcelas > 1 ? `${nota.parcelas} parcelas de cerca de ${reais(soma(nota.itens) / nota.parcelas)}, uma por mês` : '';
         const s = soma(nota.itens), dif = nota.total == null || Number.isNaN(s) ? 0 : centavos(s - nota.total);
         fecha.replaceChildren(...(Number.isNaN(s) ? [h('p', { class: 'alerta' }, 'Há um número que não consegui entender.')] : nota.total == null ? [h('p', { class: 'fraco' }, `Soma dos itens: ${reais(s)}. Não consegui ler o total da nota.`)]
           : Math.abs(dif) < 0.015 ? [h('p', { class: 'verde' }, `Os itens fecham com o total da nota: ${reais(nota.total)}`)]
@@ -204,13 +206,14 @@ export function abrirNota(E, d) {
       const usarNome = (n) => { nota.local = n; titulo.textContent = n || 'Nota sem local'; local.value = n;
         nomes.replaceChildren(...opcoesNome(nota.empresa, primeiro, nota.lido).filter((o) => o !== n).map((o) => h('button', { type: 'button', onclick: () => usarNome(o) }, `Usar “${o}”`))); };
       const primeiro = nota.local, compra = h('div', { class: 'dentro-nota' });
-      const pagou = h('div', { class: 'dupla' }, campoPagador(E, nota.pagador, nota.instituicao, (p, i) => { nota.pagador = p; nota.instituicao = i; }).campos), mostrarPagou = () => { pagou.hidden = nota.a_pagar && !nota.quita; };
+      nota.pagou = campoPagamento(E, nota, () => nota.quita?.total ?? (soma(nota.itens) || 0), () => { Object.assign(nota, nota.pagou.valor()); parcelas.hidden = nota.a_pagar || nota.pagou.dividido(); });
+      const pagou = nota.pagou.el, mostrarPagou = () => { pagou.hidden = nota.a_pagar && !nota.quita; nota.pagou.conferir(); };
       const quitar = (i) => { nota.quita = i === '' ? null : nota.quitacoes[i]; compra.hidden = Boolean(nota.quita); mostrarPagou(); somar(); };
       const situacao = h('select', { onchange: (ev) => { nota.a_pagar = ev.target.value === 'pagar'; mostrarParcelas(); } }, h('option', { value: 'paga' }, 'Paga'), h('option', { value: 'pagar' }, 'A pagar'));
       situacao.value = nota.a_pagar ? 'pagar' : 'paga';
       const parcelas = campo('Parcelas (1 = à vista)', { value: String(nota.parcelas), inputmode: 'numeric', oninput: (ev) => { nota.parcelas = /^\d+$/.test(ev.target.value.trim()) ? Number(ev.target.value) : NaN; mudou(); } });
       const pagarCom = h('p', { class: 'fraco' }, nota.pix || nota.boleto ? `Para pagar: ${[nota.pix && `Pix para ${lerPix(nota.pix).nome || 'recebedor não informado'}`, nota.boleto && 'código de barras'].filter(Boolean).join(' e ')}. Os códigos ficam no Resumo.` : 'Não li um código de pagamento. Dá para adicionar depois, no Resumo.');
-      const mostrarParcelas = () => { parcelas.hidden = nota.a_pagar; pagarCom.hidden = !nota.a_pagar; mostrarPagou(); mudou(); };
+      const mostrarParcelas = () => { parcelas.hidden = nota.a_pagar || nota.pagou.dividido(); pagarCom.hidden = !nota.a_pagar; mostrarPagou(); mudou(); };
       const conta = nota.quitacoes.length > 0 && campo('É o pagamento de uma conta?', { onchange: (ev) => quitar(ev.target.value) }, 'select');
       if (conta) { const s = conta.querySelector('select'); s.append(h('option', { value: '' }, 'Não, é outro gasto'), ...nota.quitacoes.map((c, i) => h('option', { value: String(i) }, `${c.ids.length > 1 ? c.local : c.descricao}, vence em ${dataBR(c.data)}`))); s.value = nota.quita ? String(nota.quitacoes.indexOf(nota.quita)) : ''; }
       usarNome(nota.local); compra.hidden = Boolean(nota.quita);

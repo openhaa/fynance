@@ -36,11 +36,11 @@ export const controles = () => ok(sb.from('controles').select('id,nome').order('
 export const membros = (c) => ok(sb.from('membros').select('user_id,email,papel').eq('controle_id', c).order('desde'));
 
 // O Supabase devolve no máximo 1000 linhas por vez. Pede quatro páginas juntas a partir da segunda.
-export async function todos(tabela, c, colunas = '*', filtro = {}) {
+export async function todos(tabela, c, colunas = '*', filtro = {}, ordem = 'data') {
   const pagina = (n) => {
     let q = sb.from(tabela).select(colunas).eq('controle_id', c);
     for (const [k, v] of Object.entries(filtro)) q = q.eq(k, v);
-    return ok(q.order('data', { ascending: false }).order('id').range(n * 1000, n * 1000 + 999));
+    return ok(q.order(ordem, { ascending: false }).order('id').range(n * 1000, n * 1000 + 999));
   };
   const tudo = await pagina(0);
   for (let n = 1; tudo.length === n * 1000; n += 4) for (const parte of await Promise.all([0, 1, 2, 3].map((i) => pagina(n + i)))) tudo.push(...parte);
@@ -62,6 +62,8 @@ export const gravarEmpresas = (linhas) => ok(sb.from('empresas').upsert(linhas, 
 export const contas = (c) => ok(sb.from('contas').select('*').eq('controle_id', c));
 export const gravarConta = (linha) => ok(sb.from('contas').upsert(linha, { onConflict: 'controle_id,pessoa,instituicao', ignoreDuplicates: true }));
 export const apagarConta = ({ controle_id, pessoa, instituicao }) => umaLinha(sb.from('contas').delete().eq('controle_id', controle_id).eq('pessoa', pessoa).eq('instituicao', instituicao).select('pessoa'));
+export const pagamentos = (c) => todos('pagamentos', c, '*', {}, 'criado_em');
+export const dividir = (controle, itens, partes) => rpc('dividir', { controle, itens, partes: partes || [] });
 export const alterar = (t, id, linha) => umaLinha(sb.from(t).update(linha).eq('id', id).select('id'));
 export const alterarVarios = (t, ids, linha) => umaLinha(sb.from(t).update(linha).in('id', ids).select('id'));
 export const apagar = (t, id) => umaLinha(sb.from(t).delete().eq('id', id).select('id'));

@@ -7,13 +7,13 @@ import { abrirNota, notaPendente } from './tela-nota.js';
 import * as dryver from './dryver.js';
 import { daMesmaNota } from './notas.js';
 import { campoCategoria } from './campo-categoria.js';
-import { campoPagador } from './campo-pagador.js';
+import { campoPagamento } from './campo-pagador.js';
 import { cnpjValido, consultar } from './empresas.js';
-import { candidatos, contasDe, dePagador, BANCOS, parcelar, reais, dataBR, hojeISO, semAcento, numero, PAPEIS, podeLancar, podeEditar, lerNubank, lerPacote } from './regras.js';
+import { candidatos, contasDe, dePagador, mesmasPartes, BANCOS, parcelar, reais, dataBR, hojeISO, semAcento, numero, PAPEIS, podeLancar, podeEditar, lerNubank, lerPacote } from './regras.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const app = $('#app'), janela = $('#janela');
-const E = { usuario: null, acesso: {}, controles: [], atual: null, papel: null, aba: 'resumo', gastos: [], ganhos: [], movs: [], membros: [], contas: [], transacoes: [], mes: hojeISO().slice(0, 7), busca: '', limite: 60 };
+const E = { usuario: null, acesso: {}, controles: [], atual: null, papel: null, aba: 'resumo', gastos: [], ganhos: [], movs: [], membros: [], contas: [], pagamentos: [], transacoes: [], mes: hojeISO().slice(0, 7), busca: '', limite: 60 };
 
 const campo = (rotulo, nome, attrs = {}) => h('label', {}, rotulo, h('input', { name: nome, ...attrs }));
 const escolha = (rotulo, nome, ops, valor, attrs = {}) => {
@@ -98,14 +98,16 @@ async function abrir() {
 async function carregar() {
   const c = E.atual.id;
   localStorage.setItem('fynance-controle', c);
-  const [gastos, ganhos, movs, membros, empresas, contas] = await Promise.all([db.todos('gastos', c, '*,transacoes(descricao,pagador,instituicao)'), db.todos('ganhos', c), db.todos('movimentos', c), db.membros(c), db.empresas(c), db.contas(c)]);
+  const [gastos, ganhos, movs, membros, empresas, contas, pagamentos] = await Promise.all([db.todos('gastos', c, '*,transacoes(descricao,pagador,instituicao)'), db.todos('ganhos', c), db.todos('movimentos', c), db.membros(c), db.empresas(c), db.contas(c), db.pagamentos(c)]);
   if (E.atual?.id !== c) return;
   // Gasto ligado ao banco herda a conta de lá.
   for (const g of gastos) { g.pagador ||= g.transacoes?.pagador; g.instituicao ||= g.transacoes?.instituicao; }
+  const partes = Map.groupBy ? Map.groupBy(pagamentos, (p) => p.compra) : pagamentos.reduce((m, p) => m.set(p.compra, [...(m.get(p.compra) || []), p]), new Map());
+  for (const g of gastos) if (partes.has(g.compra)) g.partes = partes.get(g.compra);
   const parcelados = parcelar(gastos), porId = {};
   for (const g of parcelados) if (g.parcela) (porId[g.id] ||= []).push(g);
   const emMeses = movs.flatMap((m) => (m.detalhado && m.natureza === 'gasto' && porId[m.id] ? porId[m.id].map((g) => ({ ...m, data: g.data, valor: g.valor_total, parcela: g.parcela })) : [m]));
-  Object.assign(E, { empresas, contas, gastos, parcelados, ganhos, movs: emMeses, membros, papel: membros.find((m) => m.user_id === E.usuario.id)?.papel });
+  Object.assign(E, { empresas, contas, pagamentos, gastos, parcelados, ganhos, movs: emMeses, membros, papel: membros.find((m) => m.user_id === E.usuario.id)?.papel });
   E.transacoes = movs.some((m) => m.conferir) && podeEditar(E.papel) ? (await db.todos('transacoes', c, '*', { conferir: true })).filter((t) => t.conferir) : [];
 }
 async function recarregar() { app.setAttribute('aria-busy', 'true'); try { await carregar(); } finally { app.removeAttribute('aria-busy'); } desenhar(); }
@@ -182,7 +184,7 @@ function telaLista(tabela) {
   const pintar = () => {
     const q = semAcento(E.busca);
     const genericas = E.movs.filter((m) => !m.detalhado && m.natureza === natureza);
-    const linhas = [...(gasto ? E.parcelados : E.ganhos), ...genericas].filter((l) => (!E.mes || l.data.startsWith(E.mes)) && (!q || semAcento(`${l.descricao} ${l.local} ${l.categoria} ${l.subcategoria || ''} ${l.etiqueta || ''} ${dePagador(l)}`).includes(q)))
+    const linhas = [...(gasto ? E.parcelados : E.ganhos), ...genericas].filter((l) => (!E.mes || l.data.startsWith(E.mes)) && (!q || semAcento(`${l.descricao} ${l.local} ${l.categoria} ${l.subcategoria || ''} ${l.etiqueta || ''} ${dePagador(l)} ${l.partes?.map((p) => p.pagador || '').join(' ') || ''}`).includes(q)))
       .sort((a, b) => b.data.localeCompare(a.data));
     const totais = {}, dias = new Map();
     for (const l of linhas) totais[l.data] = (totais[l.data] || 0) + valor(l);
@@ -214,41 +216,54 @@ const lerNota = () => abrirNota(E, { abrirJanela, avisar, tentar, unicos, sugest
 
 // Dá a conta como paga no dia escolhido. O vencimento continua guardado.
 function pagar(conta) {
-  const pagou = campoPagador(E), codigos = codigosDaConta(conta, { avisar, tentar, mudou: (linha) => E.gastos.forEach((g) => { if (conta.ids.includes(g.id)) Object.assign(g, linha); }) });
+  const pagou = campoPagamento(E, {}, () => conta.total), codigos = codigosDaConta(conta, { avisar, tentar, mudou: (linha) => E.gastos.forEach((g) => { if (conta.ids.includes(g.id)) Object.assign(g, linha); }) });
   abrirJanela('Pagar conta', h('p', {}, `${conta.ids.length > 1 ? conta.local : `${conta.descricao}, ${conta.local}`}: ${reais(conta.total)}, com vencimento em ${dataBR(conta.data)}.`), codigos, formulario(async (d) => {
     if (d.data > hojeISO()) throw new Error('A data do pagamento não pode ser no futuro.');
+    const partes = pagou.partes();
     await db.alterarVarios('gastos', conta.ids, { a_pagar: false, data: d.data, vencimento: conta.data, ...pagou.valor() });
+    if (partes) await db.dividir(E.atual.id, conta.ids, partes);
     await db.rpc('cruzar', { controle: E.atual.id });
     janela.close(); avisar('Conta paga.'); await recarregar();
-  }, h('h3', {}, 'Já pagou?'), campo('Paga em', 'data', { type: 'date', required: true, max: hojeISO(), value: conta.data < hojeISO() ? conta.data : hojeISO() }), h('div', { class: 'dupla' }, pagou.campos), enviarBtn('Confirmar pagamento')));
+  }, h('h3', {}, 'Já pagou?'), campo('Paga em', 'data', { type: 'date', required: true, max: hojeISO(), value: conta.data < hojeISO() ? conta.data : hojeISO() }), pagou.el, enviarBtn('Confirmar pagamento')));
 }
 
 function editar(tabela, l = null) {
   const gasto = tabela === 'gastos', v = l || {}, base = E[tabela];
   const exigir = (t, nome) => { const n = numero(t); if (n === null || n < 0) throw new Error(`Confira o campo ${nome}.`); return n; };
   const lerParcelas = (t) => { const n = numero(t); if (!Number.isInteger(n) || n < 1 || n > 120) throw new Error('Confira o campo Parcelas.'); return n; };
-  let empresa = null, mexeu = false; const oficial = h('p', { class: 'fraco', role: 'status', hidden: true }), cat = gasto && campoCategoria(base, v.categoria, v.subcategoria), pagou = gasto && campoPagador(E, v.pagador, v.instituicao);
-  const irmaos = gasto && l ? daMesmaNota(l, E.gastos) : [];
+  let empresa = null, mexeu = false, f; const oficial = h('p', { class: 'fraco', role: 'status', hidden: true }), cat = gasto && campoCategoria(base, v.categoria, v.subcategoria);
+  const irmaos = gasto && l ? (l.compra ? E.gastos.filter((g) => g.compra === l.compra) : daMesmaNota(l, E.gastos)) : [];
+  // O pagamento é da compra inteira: soma os outros itens ao que está no formulário.
+  const doItem = () => { const [q, u, d] = ['quantidade', 'valor_unitario', 'desconto_total'].map((n) => numero(f?.elements[n].value) || 0); return Math.round((q * u - d) * 100) / 100; };
+  const pagou = gasto && campoPagamento(E, v, () => Math.round((doItem() + irmaos.filter((g) => g.id !== l?.id).reduce((s, g) => s + Number(g.valor_total), 0)) * 100) / 100, () => mostrarParcelas());
+  const mostrarParcelas = () => { if (f) f.elements.parcelas.closest('label').hidden = pagou.dividido(); };
   const total = h('p', { class: 'total', 'aria-live': 'polite' });
-  const f = formulario(async (d) => {
+  f = formulario(async (d) => {
+    const partes = gasto ? pagou.partes() : null, divide = gasto && !mesmasPartes(partes, v.partes);
     const linha = gasto
-      ? { data: d.data, local: d.local.trim(), descricao: d.descricao.trim(), quantidade: exigir(d.quantidade, 'Quantidade'), medida: d.medida.trim(), valor_unitario: exigir(d.valor_unitario, 'Valor unitário'), desconto_total: exigir(d.desconto_total || '0', 'Desconto'), tipo_custo: d.tipo, categoria: d.categoria.trim(), subcategoria: d.subcategoria.trim() || null, parcelas: lerParcelas(d.parcelas), a_pagar: d.situacao === 'pagar', etiqueta: d.etiqueta.trim() || null, ...pagou.valor() }
+      ? { data: d.data, local: d.local.trim(), descricao: d.descricao.trim(), quantidade: exigir(d.quantidade, 'Quantidade'), medida: d.medida.trim(), valor_unitario: exigir(d.valor_unitario, 'Valor unitário'), desconto_total: exigir(d.desconto_total || '0', 'Desconto'), tipo_custo: d.tipo, categoria: d.categoria.trim(), subcategoria: d.subcategoria.trim() || null, parcelas: partes ? 1 : lerParcelas(d.parcelas), a_pagar: d.situacao === 'pagar', etiqueta: d.etiqueta.trim() || null, ...pagou.valor() }
       : { data: d.data, local: d.local.trim(), descricao: d.descricao.trim(), categoria: d.categoria.trim(), tipo_ganho: d.tipo, valor: exigir(d.valor, 'Valor') };
     if (linha.a_pagar) {
+      if (partes) throw new Error('Conta a pagar ainda não tem pagamento para dividir. Escolha Paga.');
       if (linha.parcelas > 1) throw new Error('Compra parcelada não fica a pagar: cada parcela já entra no seu mês. Escolha Paga ou 1 parcela.');
       linha.vencimento = linha.data;
     }
-    if (l) await db.alterar(tabela, l.id, linha); else await db.inserir(tabela, { ...linha, controle_id: E.atual.id });
+    let novo = null;
+    if (l) await db.alterar(tabela, l.id, linha); else { novo = partes ? crypto.randomUUID() : null; await db.inserir(tabela, { ...linha, controle_id: E.atual.id, ...(novo ? { id: novo } : {}) }); }
     const outros = irmaos.filter((g) => g.id !== l?.id && g.parcelas !== linha.parcelas).map((g) => g.id);
     if (outros.length) await db.alterarVarios('gastos', outros, { parcelas: linha.parcelas });
     // Quem pagou vale para a nota inteira.
-    const outraConta = gasto && l && dePagador(linha) !== dePagador(l), pagos = outraConta ? irmaos.filter((g) => g.id !== l.id).map((g) => g.id) : [];
+    const outraConta = gasto && l && !partes && !v.partes && dePagador(linha) !== dePagador(l), pagos = outraConta ? irmaos.filter((g) => g.id !== l.id).map((g) => g.id) : [];
     if (pagos.length) await db.alterarVarios('gastos', pagos, pagou.valor());
     // A situação vale para a conta inteira, não só para um item dela.
     const conta = gasto && l && linha.a_pagar !== Boolean(l.a_pagar) ? irmaos.filter((g) => g.id !== l.id).map((g) => g.id) : [];
     if (conta.length) await db.alterarVarios('gastos', conta, { a_pagar: linha.a_pagar, data: linha.data, ...(linha.a_pagar ? { vencimento: linha.data } : {}) });
+    if (divide) {
+      const ids = l ? irmaos.map((g) => g.id) : [novo];
+      await db.dividir(E.atual.id, ids, partes); if (!partes) await db.alterarVarios('gastos', ids, pagou.valor());
+    }
     if (empresa) await db.gravarEmpresas([{ ...empresa, nome: linha.local, controle_id: E.atual.id }]);
-    if (!l || conta.length || outraConta || (gasto && Math.max(linha.parcelas, l.parcelas) > 1)) await db.rpc('cruzar', { controle: E.atual.id });
+    if (!l || conta.length || outraConta || divide || (gasto && Math.max(linha.parcelas, l.parcelas) > 1)) await db.rpc('cruzar', { controle: E.atual.id });
     janela.close(); avisar('Salvo.'); await recarregar();
   },
   h('div', { class: 'dupla' }, campo('Data', 'data', { type: 'date', required: true, value: v.data || hojeISO() }), campo('Local ou CNPJ', 'local', { required: true, list: 'd-local', value: v.local || '' })), oficial,
@@ -259,7 +274,7 @@ function editar(tabela, l = null) {
   h('div', { class: 'dupla' }, ...(gasto ? cat.campos : [campo('Categoria', 'categoria', { required: true, list: 'd-cat', value: v.categoria || '' })]),
     escolha(gasto ? 'Tipo de custo' : 'Tipo de ganho', 'tipo', [['Variável', 'Variável'], ['Fixo', 'Fixo']], v.tipo_custo || v.tipo_ganho || 'Variável'),
     gasto && campo('Parcelas (1 = à vista)', 'parcelas', { required: true, inputmode: 'numeric', value: String(v.parcelas || 1) }),
-    gasto && escolha('Situação', 'situacao', [['paga', 'Paga'], ['pagar', 'A pagar']], v.a_pagar ? 'pagar' : 'paga', { onchange: () => { mexeu = true; } }), gasto && campo('Etiqueta (opcional)', 'etiqueta', { maxlength: 60, placeholder: 'Ex.: Ano Novo', value: v.etiqueta || '' }), ...(gasto ? pagou.campos : [])),
+    gasto && escolha('Situação', 'situacao', [['paga', 'Paga'], ['pagar', 'A pagar']], v.a_pagar ? 'pagar' : 'paga', { onchange: () => { mexeu = true; } }), gasto && campo('Etiqueta (opcional)', 'etiqueta', { maxlength: 60, placeholder: 'Ex.: Ano Novo', value: v.etiqueta || '' })), gasto && pagou.el,
   irmaos.length > 1 && h('p', { class: 'fraco' }, `As parcelas e quem pagou valem para os ${irmaos.length} itens desta nota.`),
   h('div', { class: 'rodape' }, gasto && total, l && h('button', { type: 'button', class: 'perigo', onclick: (ev) => {
     if (ev.target.dataset.certeza) return tentar(async () => { await db.apagar(tabela, l.id); if (gasto && l.parcelas > 1) await db.rpc('cruzar', { controle: E.atual.id }); janela.close(); avisar('Apagado.'); await recarregar(); }, ev.target);
@@ -268,8 +283,8 @@ function editar(tabela, l = null) {
   sugestoes('d-local', unicos(base, 'local')), sugestoes('d-item', unicos(base, 'descricao')), !gasto && sugestoes('d-cat', unicos(base, 'categoria')),
   gasto && sugestoes('d-medida', unicos(base, 'medida')));
   if (gasto) {
-    const conta = () => { const [q, u, d] = ['quantidade', 'valor_unitario', 'desconto_total'].map((n) => numero(f.elements[n].value) || 0); total.textContent = `Total: ${reais(q * u - d)}`; };
-    f.addEventListener('input', conta); conta();
+    const conta = () => { const [q, u, d] = ['quantidade', 'valor_unitario', 'desconto_total'].map((n) => numero(f.elements[n].value) || 0); total.textContent = `Total: ${reais(q * u - d)}`; pagou.conferir(); };
+    f.addEventListener('input', conta); conta(); mostrarParcelas();
     // Data no futuro começa como conta a pagar.
     if (!l) f.elements.data.addEventListener('change', () => { if (!mexeu) f.elements.situacao.value = f.elements.data.value > hojeISO() ? 'pagar' : 'paga'; });
     // Item já comprado traz a última classificação.
@@ -294,12 +309,14 @@ function telaConferir() {
   return [cabecalho('Conferir'), h('p', { class: 'explica' }, 'Estes lançamentos da fatura ou do extrato podem ser uma compra que você já detalhou. Até você confirmar, os dois valores entram na soma. Escolha a certa para não contar em dobro.'),
     h('ul', { class: 'conferencias' }, E.transacoes.map((t) => {
       const tabela = t.tipo === 'ganho' ? 'ganhos' : 'gastos';
-      const grupos = Object.fromEntries(candidatos(t, E[tabela]).map((g) => [g.ids[0] + g.ids.length, { ids: g.ids,
+      // Compra dividida: quem procura a cobrança é cada parte, não os itens.
+      const partes = tabela === 'gastos' ? E.pagamentos.filter((p) => !['Dinheiro', 'Vale'].includes(p.forma)).flatMap((p) => { const g = E.gastos.find((x) => x.compra === p.compra); return g ? [{ id: p.id, transacao_id: p.transacao_id, data: g.data, local: `${g.local} (${[p.forma, p.instituicao].filter(Boolean).join(' ')})`, descricao: 'parte do pagamento', valor: p.valor }] : []; }) : [], daParte = new Set(partes.map((p) => p.id));
+      const grupos = Object.fromEntries(candidatos(t, [...E[tabela].filter((g) => !g.compra), ...partes]).map((g) => [g.ids[0] + g.ids.length, { ids: g.ids,
         rotulo: `${dataBR(g.data)} · ${g.local} · ${g.ids.length > 1 ? `${g.ids.length} itens` : g.descricao} · ${reais(g.total)}` }]));
       const s = escolha('Corresponde a', 'g', [['', 'Nenhuma: é outra compra'], ...Object.entries(grupos).map(([k, g]) => [k, g.rotulo])]);
       return h('li', { class: 'painel' }, h('div', { class: 'banco' }, h('span', { class: 'meio' }, t.descricao, h('small', {}, dataBR(t.data))), h('span', { class: 'valor' }, reais(t.valor))), s,
         h('button', { onclick: (ev) => tentar(async () => {
-          for (const id of grupos[$('select', s).value]?.ids || []) await db.alterar(tabela, id, { transacao_id: t.id });
+          for (const id of grupos[$('select', s).value]?.ids || []) await db.alterar(daParte.has(id) ? 'pagamentos' : tabela, id, { transacao_id: t.id });
           await db.alterar('transacoes', t.id, { conferir: false, revisado: true }); await recarregar();
         }, ev.target) }, 'Confirmar'));
     }))];
