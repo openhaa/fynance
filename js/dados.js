@@ -53,6 +53,7 @@ async function funcao(nome, corpo) {
   let erro; try { erro = (await error.context.json()).erro; } catch { /* sem resposta da função */ }
   throw erro ? new Error(erro) : traduz(/Failed to send/i.test(error.message) ? 'Failed to fetch' : 'Não consegui ler agora. Tente de novo.');
 }
+export const perguntar = (corpo) => funcao('perguntar', corpo);
 export const lerNota = (corpo) => funcao('ler-nota', corpo);
 export const lerQR = (corpo) => funcao('ler-qr', corpo);
 export const inserir = (t, linha) => ok(sb.from(t).insert(linha));
@@ -62,6 +63,14 @@ export const gravarEmpresas = (linhas) => ok(sb.from('empresas').upsert(linhas, 
 export const contas = (c) => ok(sb.from('contas').select('*').eq('controle_id', c));
 export const gravarConta = (linha) => ok(sb.from('contas').upsert(linha, { onConflict: 'controle_id,pessoa,instituicao', ignoreDuplicates: true }));
 export const apagarConta = ({ controle_id, pessoa, instituicao }) => umaLinha(sb.from('contas').delete().eq('controle_id', controle_id).eq('pessoa', pessoa).eq('instituicao', instituicao).select('pessoa'));
+// Tabelas pequenas, sem paginação. "conflito" são as colunas da chave.
+export const tabela = (t, c) => ok(sb.from(t).select('*').eq('controle_id', c).limit(1000));
+export const saldos = (c) => ok(sb.from('saldos').select('*').eq('controle_id', c).order('data', { ascending: false }).limit(1000));
+export const transacoesEntre = async (c, de, ate) => {
+  const r = []; for (let n = 0; ; n++) { const l = await ok(sb.from('transacoes').select('id_externo,origem,data,valor,pagador,instituicao').eq('controle_id', c).gte('data', de).lte('data', ate).order('id').range(n * 1000, n * 1000 + 999)); r.push(...l); if (l.length < 1000) return r; }
+};
+export const gravar = (t, linhas, conflito) => ok(sb.from(t).upsert(linhas, { onConflict: conflito }));
+export const apagarOnde = (t, chave) => umaLinha(Object.entries(chave).reduce((q, [k, v]) => q.eq(k, v), sb.from(t).delete()).select('controle_id'));
 export const canais = (c) => ok(sb.from('canais').select('*').eq('controle_id', c));
 export const gravarCanal = (linha) => ok(sb.from('canais').upsert(linha, { onConflict: 'controle_id,credor' }));
 export const pagamentos = (c) => todos('pagamentos', c, '*', {}, 'criado_em');

@@ -21,6 +21,7 @@ grant usage on schema auth, public to authenticated, anon;
 \i banco/015-dinheiro-de-outra-pessoa.sql
 \i banco/016-dividas.sql
 \i banco/017-negociar-dividas.sql
+\i banco/018-planejar.sql
 create function pg_temp.igual(o text, a anyelement, b anyelement) returns void language plpgsql as $$
 begin if a is distinct from b then raise exception 'FALHOU %: % <> %', o, a, b; end if; raise notice 'ok %', o; end $$;
 create function pg_temp.falha(o text, q text) returns void language plpgsql as $$
@@ -283,8 +284,30 @@ select pg_temp.falha('lançador registra negociação', $$insert into public.neg
 select pg_temp.falha('lançador muda canal de dívida', $$insert into public.canais (controle_id, credor, orientacao) values ('10000000-0000-0000-0000-000000000001', 'Y', 'x')$$);
 select pg_temp.sou(5); select pg_temp.igual('estranho não vê negociações nem canais', (select count(*) from public.negociacoes) + (select count(*) from public.canais), 0::bigint);
 select pg_temp.sou(1); delete from public.dividas where id_externo = 'dv1'; select pg_temp.igual('apagar a dívida apaga as negociações', (select count(*) from public.negociacoes), 0::bigint);
+-- Planejar: só admin grava, lançador só lê, estranho não vê nada.
+insert into public.orcamentos values ('10000000-0000-0000-0000-000000000001', 'Alimentação', 800);
+insert into public.metas (controle_id, nome, valor) values ('10000000-0000-0000-0000-000000000001', 'Viagem', 3000);
+insert into public.bens (id, controle_id, nome, tipo, reserva) values ('20000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 'Poupança', 'conta', true);
+insert into public.saldos (bem_id, controle_id, valor) values ('20000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 500);
+insert into public.regras_categoria values ('10000000-0000-0000-0000-000000000001', 'posto', 'Transporte');
+insert into public.recorrentes_ocultos values ('10000000-0000-0000-0000-000000000001', 'gasto|loja');
+insert into public.dividas (controle_id, pessoa, tipo, valor, juros_mes, parcela_mes) values ('10000000-0000-0000-0000-000000000001', 'Bia', 'outra', 100, 2.5, 20);
+update public.dividas set juros_mes = 3 where juros_mes = 2.5;
+insert into public.saldos (bem_id, controle_id, valor) values ('20000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 700) on conflict (bem_id, data) do update set valor = excluded.valor;
+select pg_temp.falha('regra com maiúscula', $$insert into public.regras_categoria values ('10000000-0000-0000-0000-000000000001', 'Posto', 'Transporte')$$);
+select pg_temp.falha('bem como reserva', $$insert into public.bens (controle_id, nome, tipo, reserva) values ('10000000-0000-0000-0000-000000000001', 'Carro', 'bem', true)$$);
+select pg_temp.falha('saldo de outro controle', $$insert into public.saldos (bem_id, controle_id, valor) values (gen_random_uuid(), '10000000-0000-0000-0000-000000000001', 1)$$);
+create function pg_temp.planejar() returns bigint language sql as $$ select (select count(*) from public.orcamentos) + (select count(*) from public.metas) + (select count(*) from public.bens) + (select count(*) from public.saldos) + (select count(*) from public.regras_categoria) + (select count(*) from public.recorrentes_ocultos) $$;
+select pg_temp.sou(2); select pg_temp.igual('lançador lê o planejamento', pg_temp.planejar(), 6::bigint);
+select pg_temp.falha('lançador grava ' || t, format('insert into public.%I select * from public.%I', t, t)) from unnest(array['orcamentos', 'metas', 'bens', 'saldos', 'regras_categoria', 'recorrentes_ocultos']) t;
+with x as (update public.orcamentos set valor = 1 returning 1) select pg_temp.igual('lançador não edita orçamento', (select count(*) from x), 0::bigint);
+with x as (delete from public.bens returning 1) select pg_temp.igual('lançador não apaga bem', (select count(*) from x), 0::bigint);
+select pg_temp.sou(5); select pg_temp.igual('estranho não vê o planejamento', pg_temp.planejar(), 0::bigint);
+select pg_temp.falha('estranho grava meta', $$insert into public.metas (controle_id, nome, valor) values ('10000000-0000-0000-0000-000000000001', 'X', 1)$$);
+select pg_temp.sou(1); delete from public.bens; select pg_temp.igual('apagar o bem apaga os saldos', (select count(*) from public.saldos), 0::bigint);
 reset role; set role anon;
 select pg_temp.falha('anônimo lê dívidas', $$select * from public.dividas$$);
 select pg_temp.falha('anônimo lê negociações', $$select * from public.negociacoes$$);
 select pg_temp.falha('anônimo ler', $$select * from public.gastos$$);
 select pg_temp.falha('anônimo iniciar', $$select public.iniciar()$$);
+select pg_temp.falha('anônimo lê ' || t, format('select * from public.%I', t)) from unnest(array['orcamentos', 'metas', 'bens', 'saldos', 'regras_categoria', 'recorrentes_ocultos']) t;
