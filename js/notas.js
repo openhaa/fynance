@@ -17,15 +17,26 @@ export function chaveValida(t) {
 
 // O que as notas já salvas ensinam: o nome que a pessoa deu a cada texto e a cada loja (o CNPJ está na chave).
 export function aprender(gastos) {
-  const itens = new Map(), textos = new Map(), lojas = new Map();
+  const itens = new Map(), textos = new Map(), lojas = new Map(), locais = new Map();
   for (const g of [...gastos].sort((a, b) => b.data.localeCompare(a.data))) {
     const nome = semAcento(g.descricao); if (!itens.has(nome)) itens.set(nome, g);
+    locais.set(g.local, (locais.get(g.local) || 0) + 1);
     if (g.fonte !== 'nota' || !g.id_externo) continue;
     const [chave, , ...resto] = g.id_externo.split('|'), texto = semAcento(resto.join('|'));
     if (texto && !textos.has(texto)) textos.set(texto, g.descricao);
     if (chaveValida(chave) && !lojas.has(chave.slice(6, 20))) lojas.set(chave.slice(6, 20), g.local);
   }
-  return { itens, textos, lojas };
+  return { itens, textos, lojas, locais };
+}
+
+// "Eletro Sol Comércio de Peças" é o "Eletrosol" que a pessoa já usa. O resto do nome precisa ser só razão social:
+// "Atacadão de Embalagens" pode ser outra loja, e não o "Atacadão".
+const junto = (t) => semAcento(t).replace(/[^a-z0-9]/g, '');
+export function localConhecido(lido, locais) {
+  const nome = junto(lido); if (!nome) return lido;
+  const usados = [...locais].sort((a, b) => b[1] - a[1]).map(([l]) => l);
+  return usados.find((l) => l === lido) || usados.find((l) => junto(l) === nome)
+    || usados.find((l) => { const c = junto(l); return c.length >= 6 && nome.startsWith(c) && /^(comercio|industria|ltda|eireli|epp$|me$|sa$)/.test(nome.slice(c.length)); }) || lido;
 }
 
 // Listas enviadas para a leitura, das mais usadas para as menos usadas.
@@ -75,7 +86,7 @@ export function preparar(doc, sabe, hoje = hojeISO()) {
   else if (data > hoje && doc.tipo !== 'conta') avisos.push('A data está no futuro.');
   if (doc.parcelas > 1) avisos.push(`Compra em ${doc.parcelas} parcelas. Elas podem aparecer também na fatura.`);
   if (doc.alerta) avisos.push(doc.alerta);
-  const local = (chave && sabe.lojas.get(chave.slice(6, 20))) || doc.local || '';
+  const local = (chave && sabe.lojas.get(chave.slice(6, 20))) || localConhecido(doc.local || '', sabe.locais);
   return { chave: chave || [String(doc.cnpj || '').replace(/\D/g, '') || semAcento(local), data, doc.total ?? soma(itens)].join('_').replace(/\|/g, ' '), local, data, total: doc.total, pagamento: doc.pagamento || '', avisos, itens, usar };
 }
 
