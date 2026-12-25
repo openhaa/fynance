@@ -16,6 +16,7 @@ grant usage on schema auth, public to authenticated, anon;
 \i banco/010-descontos-do-holerite.sql
 \i banco/011-codigos-de-pagamento.sql
 \i banco/012-notas-do-mesmo-dia.sql
+\i banco/013-quem-pagou.sql
 create function pg_temp.igual(o text, a anyelement, b anyelement) returns void language plpgsql as $$
 begin if a is distinct from b then raise exception 'FALHOU %: % <> %', o, a, b; end if; raise notice 'ok %', o; end $$;
 create function pg_temp.falha(o text, q text) returns void language plpgsql as $$
@@ -181,6 +182,22 @@ insert into public.ganhos (controle_id, data, local, descricao, valor, categoria
 insert into public.transacoes (controle_id, origem, id_externo, data, descricao, valor, tipo) select c, 'extrato', v.id, '2024-10-05', 'Outra coisa', 700, v.tipo from d, (values ('ho1', 'gasto'), ('ho2', 'ganho')) v(id, tipo);
 select public.cruzar(c) from d;
 select pg_temp.igual('desconto do holerite não casa com o banco', (select count(*) from public.transacoes t where id_externo in ('ho1', 'ho2') and (conferir or exists (select 1 from public.gastos g where g.transacao_id = t.id) or exists (select 1 from public.ganhos g where g.transacao_id = t.id))), 0::bigint);
+-- Quem pagou: o gasto da Bia não liga à fatura do Caio, nem a outro banco. Sem informação, liga e herda a conta.
+insert into public.gastos (controle_id, data, local, descricao, valor_unitario, categoria, pagador, instituicao, parcelas) select c, '2025-02-10', x.l, 'Item', x.v, 'Pets', x.p, x.i, x.n from d,
+  (values ('Loja Um', 51, 'Bia', null, 1), ('Loja Dois', 52, 'caio', 'Nubank', 1), ('Loja Tres', 53, 'Caio', 'Itaú', 1), ('Loja Quatro', 54, null, null, 1), ('Loja Cinco', 110, 'Bia', null, 2)) x(l, v, p, i, n);
+insert into public.transacoes (controle_id, origem, id_externo, data, descricao, valor, tipo, pagador, instituicao) select c, 'fatura', x.id, '2025-02-10', x.t, x.v, 'gasto', 'Caio', 'Nubank' from d,
+  (values ('qp1', 'LOJA UM', 51), ('qp2', 'LOJA DOIS', 52), ('qp3', 'LOJA TRES', 53), ('qp4', 'LOJA QUATRO', 54), ('qp5', 'LOJA CINCO 1/2', 55)) x(id, t, v);
+create function pg_temp.quem() returns text language sql as $$ select string_agg(t.id_externo, ',' order by t.id_externo) from public.transacoes t where t.id_externo like 'qp%' and (t.conferir or t.tipo = 'ignorar' or exists (select 1 from public.gastos g where g.transacao_id = t.id)) $$;
+select public.cruzar(c) from d; select pg_temp.igual('só liga à conta de quem pagou', pg_temp.quem(), 'qp2,qp4');
+select pg_temp.igual('gasto ligado herda a conta', (select pagador || '/' || instituicao from public.movimentos where local = 'Loja Quatro'), 'Caio/Nubank');
+update public.gastos set pagador = 'Bia' where local = 'Loja Quatro'; select public.cruzar(c) from d;
+select pg_temp.igual('mudar quem pagou desfaz a ligação', pg_temp.quem(), 'qp2');
+select pg_temp.falha('pagador em branco', $$update public.gastos set pagador = ' ' where local = 'Loja Um'$$);
+insert into public.contas select c, 'Bia', 'Nubank' from d;
+select pg_temp.sou(5); select pg_temp.igual('estranho não vê contas', (select count(*) from public.contas), 0::bigint);
+select pg_temp.falha('estranho grava conta', $$insert into public.contas values ('10000000-0000-0000-0000-000000000001', 'X', 'Y')$$);
+select pg_temp.sou(2); select pg_temp.falha('lançador grava conta', $$insert into public.contas values ('10000000-0000-0000-0000-000000000001', 'X', 'Y')$$);
+select pg_temp.sou(1);
 insert into public.empresas select c, '11222333000181', 'LOJA LTDA', null, 'Loja' from d;
 select pg_temp.falha('CNPJ incompleto', $$insert into public.empresas select c, '123', 'LOJA LTDA', null, 'Loja' from d$$);
 select pg_temp.sou(5); select pg_temp.igual('estranho não vê empresas', (select count(*) from public.empresas), 0::bigint);

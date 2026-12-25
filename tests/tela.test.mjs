@@ -17,7 +17,7 @@ window.supabase={createClient(url){ if(url.includes('kjigtzybkiuretdvjzfr'))retu
  gastos:[{id:'g1',controle_id:c,data:d(1),local:'Mercado',descricao:'Arroz <b>5kg</b>',quantidade:2,medida:'UN',valor_unitario:10,desconto_total:0,valor_total:20,tipo_custo:'Variável',categoria:'Alimentação',subcategoria:'Básico'},{id:'g2',controle_id:c,data:d(1),local:'Padaria',descricao:'Pão',quantidade:1,medida:'UN',valor_unitario:8,desconto_total:0,valor_total:8,tipo_custo:'Variável',categoria:'Alimentação'}],
  ganhos:[{id:'h1',controle_id:c,data:d(1),local:'Empresa',descricao:'Salário',categoria:'Salário',tipo_ganho:'Fixo',valor:100}],
  transacoes:[{id:'t1',controle_id:c,origem:'fatura',data:d(1),descricao:'PADARIA',valor:8,tipo:'gasto',conferir:true}]};
- T.empresas=[]; window.T=T; window.R=[];
+ T.empresas=[]; T.contas=[{controle_id:c,pessoa:'Bia',instituicao:'Itaú'},{controle_id:c,pessoa:'Caio',instituicao:'Nubank'}]; window.T=T; window.R=[];
  const mov=()=>[...T.gastos.map(g=>({...g,natureza:'gasto',valor:g.valor_total,detalhado:true,conferir:false})),...T.ganhos.map(g=>({...g,natureza:'ganho',detalhado:true})),...T.transacoes.filter(t=>t.tipo!=='ignorar'&&!T.gastos.some(g=>g.transacao_id===t.id)).map(t=>({...t,natureza:t.tipo,local:t.descricao,categoria:'Sem detalhe',detalhado:false}))];
  const q=(t)=>{let f=[],op=null,v=null,r=null;const o={select(){return o},order(){return o},eq(a,b){f.push(x=>x[a]===b);return o},in(a,b){f.push(x=>b.includes(x[a]));return o},range(a,b){r=[a,b];return o},
   insert(x){op='i';v=x;return o},update(x){op='u';v=x;return o},delete(){op='d';return o},upsert(x){op='i';v=x;return o},
@@ -63,7 +63,10 @@ try {
   await p.getByLabel('Subcategoria').selectOption('+'); await p.getByLabel('Subcategoria').fill('Balsa'); assert.equal(await p.getByLabel('Subcategoria').inputValue(), 'Balsa'); await p.getByLabel('Categoria', { exact: true }).selectOption('Alimentação'); assert.equal(await p.getByLabel('Subcategoria').inputValue(), '');
   await p.getByLabel('Quantidade').fill('0,5'); await p.getByLabel('Valor unitário').fill('12,40'); await p.getByText('Total: R$ 6,20').waitFor();
   if (pasta) await p.screenshot({ path: `${pasta}/lancar.png` });
-  await p.getByRole('button', { name: 'Salvar' }).click(); await p.getByText('3 lançamentos').or(p.getByText('4 lançamentos')).waitFor();
+  // As instituições seguem quem pagou.
+  await p.getByLabel('Quem pagou').selectOption('Bia'); assert.deepEqual(await p.getByLabel('Por qual instituição').locator('option').allTextContents(), ['Não informada', 'Itaú', 'Outro nome…']); await p.getByLabel('Por qual instituição').selectOption('Itaú');
+  if (pasta) await p.screenshot({ path: `${pasta}/pagou.png` });
+  await p.getByRole('button', { name: 'Salvar' }).click(); await p.getByText('Feira · Bia, Itaú').waitFor(); await p.getByText('3 lançamentos').or(p.getByText('4 lançamentos')).waitFor();
   assert.equal(await p.evaluate(() => T.gastos.at(-1).quantidade), 0.5); assert.ok(await p.evaluate(() => R.some((r) => r[0] === 'cruzar')));
   await p.getByRole('button', { name: /Editar Arroz/ }).click(); await p.getByRole('button', { name: 'Apagar' }).click(); await p.getByRole('button', { name: 'Apagar de vez?' }).click();
   await p.waitForFunction(() => !T.gastos.some((g) => g.id === 'g1'));

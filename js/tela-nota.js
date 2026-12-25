@@ -3,6 +3,7 @@ import * as db from './dados.js';
 import { h, icone } from './ui.js';
 import { reais, numero, hojeISO, dataBR, podeEditar } from './regras.js';
 import { campoCategoria } from './campo-categoria.js';
+import { campoPagador } from './campo-pagador.js';
 import { pixDaFoto, abrirCamera } from './ler-qr.js';
 import { lerPix } from './pagamento.js';
 import { consultar, formatarCnpj, opcoesNome } from './empresas.js';
@@ -157,7 +158,7 @@ export function abrirNota(E, d) {
       envio = null; d.fechar();
       d.avisar([novas.length && `${novas.length} ${novas.length === 1 ? 'item salvo' : 'itens salvos'}.`, pagas.length && `${pagas.length} ${pagas.length === 1 ? 'conta paga' : 'contas pagas'}.`].filter(Boolean).join(' '));
       try {
-        for (const n of pagas) await db.alterarVarios('gastos', n.quita.ids, { a_pagar: false, data: n.data, vencimento: n.quita.data });
+        for (const n of pagas) await db.alterarVarios('gastos', n.quita.ids, { a_pagar: false, data: n.data, vencimento: n.quita.data, pagador: n.pagador || null, instituicao: n.instituicao || null });
         const empresas = new Map(usadas.filter((n) => n.empresa).map((n) => [n.cnpj, { controle_id: este.controle, cnpj: n.cnpj, razao_social: n.empresa.razao_social, nome_fantasia: n.empresa.nome_fantasia, nome: n.local.trim() }]));
         if (empresas.size) await db.gravarEmpresas([...empresas.values()]);
       } catch (e) { d.avisar(e.message, true); }
@@ -203,18 +204,19 @@ export function abrirNota(E, d) {
       const usarNome = (n) => { nota.local = n; titulo.textContent = n || 'Nota sem local'; local.value = n;
         nomes.replaceChildren(...opcoesNome(nota.empresa, primeiro, nota.lido).filter((o) => o !== n).map((o) => h('button', { type: 'button', onclick: () => usarNome(o) }, `Usar “${o}”`))); };
       const primeiro = nota.local, compra = h('div', { class: 'dentro-nota' });
-      const quitar = (i) => { nota.quita = i === '' ? null : nota.quitacoes[i]; compra.hidden = Boolean(nota.quita); somar(); };
+      const pagou = h('div', { class: 'dupla' }, campoPagador(E, nota.pagador, nota.instituicao, (p, i) => { nota.pagador = p; nota.instituicao = i; }).campos), mostrarPagou = () => { pagou.hidden = nota.a_pagar && !nota.quita; };
+      const quitar = (i) => { nota.quita = i === '' ? null : nota.quitacoes[i]; compra.hidden = Boolean(nota.quita); mostrarPagou(); somar(); };
       const situacao = h('select', { onchange: (ev) => { nota.a_pagar = ev.target.value === 'pagar'; mostrarParcelas(); } }, h('option', { value: 'paga' }, 'Paga'), h('option', { value: 'pagar' }, 'A pagar'));
       situacao.value = nota.a_pagar ? 'pagar' : 'paga';
       const parcelas = campo('Parcelas (1 = à vista)', { value: String(nota.parcelas), inputmode: 'numeric', oninput: (ev) => { nota.parcelas = /^\d+$/.test(ev.target.value.trim()) ? Number(ev.target.value) : NaN; mudou(); } });
       const pagarCom = h('p', { class: 'fraco' }, nota.pix || nota.boleto ? `Para pagar: ${[nota.pix && `Pix para ${lerPix(nota.pix).nome || 'recebedor não informado'}`, nota.boleto && 'código de barras'].filter(Boolean).join(' e ')}. Os códigos ficam no Resumo.` : 'Não li um código de pagamento. Dá para adicionar depois, no Resumo.');
-      const mostrarParcelas = () => { parcelas.hidden = nota.a_pagar; pagarCom.hidden = !nota.a_pagar; mudou(); };
+      const mostrarParcelas = () => { parcelas.hidden = nota.a_pagar; pagarCom.hidden = !nota.a_pagar; mostrarPagou(); mudou(); };
       const conta = nota.quitacoes.length > 0 && campo('É o pagamento de uma conta?', { onchange: (ev) => quitar(ev.target.value) }, 'select');
       if (conta) { const s = conta.querySelector('select'); s.append(h('option', { value: '' }, 'Não, é outro gasto'), ...nota.quitacoes.map((c, i) => h('option', { value: String(i) }, `${c.ids.length > 1 ? c.local : c.descricao}, vence em ${dataBR(c.data)}`))); s.value = nota.quita ? String(nota.quitacoes.indexOf(nota.quita)) : ''; }
       usarNome(nota.local); compra.hidden = Boolean(nota.quita);
       dentro.append(h('div', { class: 'dupla' }, h('label', {}, 'Local', local),
         campo('Data', { type: 'date', value: nota.data, oninput: (ev) => { nota.data = ev.target.value; } })),
-        nota.empresa ? h('p', { class: 'fraco' }, `${nota.empresa.razao_social}, CNPJ ${formatarCnpj(nota.cnpj)}`) : '', nomes, conta || '', compra);
+        nota.empresa ? h('p', { class: 'fraco' }, `${nota.empresa.razao_social}, CNPJ ${formatarCnpj(nota.cnpj)}`) : '', nomes, conta || '', pagou, compra);
       compra.append(h('div', { class: 'dupla' }, h('label', {}, 'Situação', situacao), parcelas), pagarCom, porMes, lista, fecha);
       dentro.hidden = !nota.usar; encher(); mostrarParcelas();
       return h('section', { class: 'nota-lida' }, h('label', { class: 'marcar' }, usar, h('span', { class: 'meio' }, titulo, h('small', {}, `${nota.itens.length} ${nota.itens.length === 1 ? 'item' : 'itens'}${nota.pagamento ? ` · ${nota.pagamento}` : ''}`)), h('span', { class: 'valor' }, reais(nota.total ?? soma(nota.itens)))),
