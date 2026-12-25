@@ -1,19 +1,24 @@
 // Aba Dívidas: protestos, negativações e o que se deve a alguém, separados dos gastos para nada contar em dobro.
 import * as db from './dados.js';
 import { h, icone, botaoIcone } from './ui.js';
-import { reais, dataBR, hojeISO, numero, contasDe, contasAPagar, podeLancar, podeEditar, resumoDividas } from './regras.js';
+import { emParcelas } from './negociar.js';
+import { reais, dataBR, hojeISO, numero, contasDe, contasAPagar, podeLancar, podeEditar, podeNegociar, resumoDividas } from './regras.js';
 
 const TIPOS = { protesto: 'Protesto em cartório', negativacao: 'Negativação', outra: 'Outra dívida' };
 const SITUACOES = { aberta: 'Em aberto', acordo: 'Em acordo', contestada: 'Contestada', paga: 'Paga' };
 const quantas = (n) => `${n} ${n === 1 ? 'registro' : 'registros'}`;
 
-export function telaDividas(E, { cabecalho, abrirDivida }) {
-  const hoje = hojeISO(), r = resumoDividas(E.dividas, E.gastos, hoje), lancar = podeLancar(E.papel);
+export function telaDividas(E, { cabecalho, abrirDivida, negociar }) {
+  const hoje = hojeISO(), r = resumoDividas(E.dividas, E.gastos, hoje, E.negociacoes), lancar = podeLancar(E.papel);
   const botao = () => lancar && h('button', { class: 'forte', onclick: () => abrirDivida() }, icone('mais'), 'Lançar dívida');
   if (!E.dividas.length && !r.contas.length) return [cabecalho('Dívidas'), h('div', { class: 'vazio' }, h('h2', {}, 'Nenhuma dívida registrada'), h('p', {}, 'Reúna aqui protestos, negativações e o que você deve a alguém. Nada daqui soma nos gastos do mês.'), botao())];
   const nome = (d) => d.credor || 'Credor não informado';
+  const acao = (d) => {
+    const texto = d.situacao === 'paga' ? null : d.situacao === 'contestada' ? 'Por que não negociar' : d.acordo ? 'Ver acordo' : podeNegociar(d, hoje) ? 'Como negociar' : podeEditar(E.papel) && 'Registrar negociação';
+    return texto && h('button', { type: 'button', class: 'link', 'aria-label': `${texto}: ${nome(d)}`, onclick: () => negociar(d.id) }, texto);
+  };
   const linha = (d) => h('li', {}, h('span', { class: 'meio' }, nome(d), d.situacao !== 'aberta' && d.situacao !== 'paga' && h('span', { class: 'etiqueta' }, SITUACOES[d.situacao]), d.somar === false && d.situacao !== 'paga' && h('span', { class: 'etiqueta' }, 'Fora do total'),
-    h('small', {}, [TIPOS[d.tipo], d.cartorio, d.em_nome_de && `em nome de ${d.em_nome_de}`, d.situacao === 'paga' ? d.paga_em && `paga em ${dataBR(d.paga_em)}` : d.vencimento ? `venceu em ${dataBR(d.vencimento)}` : d.registrado_em && `registrada em ${dataBR(d.registrado_em)}`].filter(Boolean).map((t) => h('span', {}, t)))),
+    h('small', {}, [TIPOS[d.tipo], d.cartorio, d.em_nome_de && `em nome de ${d.em_nome_de}`, d.situacao === 'paga' ? d.paga_em && `paga em ${dataBR(d.paga_em)}` : d.vencimento ? `venceu em ${dataBR(d.vencimento)}` : d.registrado_em && `registrada em ${dataBR(d.registrado_em)}`, d.acordo && `acordo ${emParcelas(d.acordo)}, era ${reais(Number(d.valor_original))}`].filter(Boolean).map((t) => h('span', {}, t))), acao(d)),
     h('span', { class: 'valor' }, reais(Number(d.valor))), podeEditar(E.papel) && botaoIcone('editar', `Editar ${nome(d)}`, () => abrirDivida(E.dividas.find((x) => x.id === d.id))));
   const numeros = (titulo, valor, texto) => h('div', {}, titulo, h('b', {}, valor), h('small', {}, texto));
   return [cabecalho('Dívidas', botao()),
@@ -31,17 +36,18 @@ export function janelaDivida(E, d, { abrirJanela, fechar, formulario, campo, esc
   // Só conta de um item: a dívida aponta para um gasto.
   const contas = contasAPagar(E.gastos).filter((c) => c.ids.length === 1 && !presas.has(c.ids[0])).map((c) => [c.ids[0], `${c.descricao}, ${dataBR(c.data)}, ${reais(c.total)}`]);
   if (v.gasto_id && !contas.some(([id]) => id === v.gasto_id)) { const g = E.gastos.find((x) => x.id === v.gasto_id); contas.unshift([v.gasto_id, g ? `${g.descricao}, ${dataBR(g.data)}, ${reais(Number(g.valor_total))}` : 'Conta ligada']); }
+  const empresa = h('input', { type: 'checkbox', name: 'credor_empresa', checked: v.credor_empresa !== false });
   const somar = h('input', { type: 'checkbox', name: 'somar', checked: v.somar !== false });
   const f = formulario(async (x) => {
     const valor = numero(x.valor); if (valor === null || valor < 0) throw new Error('Confira o campo Valor.');
     const paga = x.situacao === 'paga'; if (paga && x.paga_em > hojeISO()) throw new Error('A data do pagamento não pode ser no futuro.');
-    const linha = { pessoa: x.pessoa.trim(), em_nome_de: texto(x.em_nome_de), tipo: x.tipo, credor: texto(x.credor), cartorio: x.tipo === 'protesto' ? texto(x.cartorio) : null, contrato: texto(x.contrato), vencimento: x.vencimento || null, registrado_em: x.registrado_em || null, valor, situacao: x.situacao, paga_em: paga ? x.paga_em || null : null, somar: somar.checked, gasto_id: x.gasto_id || null, observacao: texto(x.observacao) };
+    const linha = { pessoa: x.pessoa.trim(), em_nome_de: texto(x.em_nome_de), tipo: x.tipo, credor: texto(x.credor), cartorio: x.tipo === 'protesto' ? texto(x.cartorio) : null, contrato: texto(x.contrato), vencimento: x.vencimento || null, registrado_em: x.registrado_em || null, valor, situacao: x.situacao, paga_em: paga ? x.paga_em || null : null, somar: somar.checked, credor_empresa: empresa.checked, gasto_id: x.gasto_id || null, observacao: texto(x.observacao) };
     if (d) await db.alterar('dividas', d.id, linha); else await db.inserir('dividas', { ...linha, controle_id: E.atual.id });
     fechar(); avisar('Dívida salva.'); await recarregar();
   },
   h('div', { class: 'dupla' }, campo('Quem deve', 'pessoa', { required: true, maxlength: 60, list: 'd-devedor', value: v.pessoa || '' }), campo('Em nome de outra pessoa ou empresa', 'em_nome_de', { maxlength: 120, placeholder: 'Opcional', value: v.em_nome_de || '' })),
   h('div', { class: 'dupla' }, escolha('Tipo', 'tipo', Object.entries(TIPOS), v.tipo || 'negativacao', { onchange: () => mostrar() }), campo('Valor (R$)', 'valor', { required: true, inputmode: 'decimal', value: v.valor == null ? '' : Number(v.valor).toFixed(2).replace('.', ',') })),
-  campo('Credor', 'credor', { maxlength: 120, list: 'd-credor', placeholder: 'Deixe vazio se não souber', value: v.credor || '' }), campo('Cartório', 'cartorio', { maxlength: 120, value: v.cartorio || '' }),
+  campo('Credor', 'credor', { maxlength: 120, list: 'd-credor', placeholder: 'Deixe vazio se não souber', value: v.credor || '' }), h('label', { class: 'marcar' }, empresa, h('span', {}, 'O credor é uma empresa')), campo('Cartório', 'cartorio', { maxlength: 120, value: v.cartorio || '' }),
   h('div', { class: 'dupla' }, campo('Vencimento', 'vencimento', { type: 'date', value: v.vencimento || '' }), campo('Data do registro', 'registrado_em', { type: 'date', value: v.registrado_em || '' }),
     escolha('Situação', 'situacao', Object.entries(SITUACOES), v.situacao || 'aberta', { onchange: () => mostrar() }), campo('Paga em', 'paga_em', { type: 'date', max: hojeISO(), value: v.paga_em || '' }), campo('Contrato', 'contrato', { maxlength: 60, value: v.contrato || '' })),
   escolha('Conta já lançada em Gastos', 'gasto_id', [['', 'Nenhuma'], ...contas], v.gasto_id || ''),

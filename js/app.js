@@ -4,6 +4,7 @@ import { codigosDaConta } from './tela-pagar.js';
 import { telaResumo } from './tela-resumo.js';
 import { telaMetricas } from './tela-metricas.js';
 import { telaDividas, janelaDivida } from './tela-dividas.js';
+import { janelaNegociar } from './negociar.js';
 import { abrirNota, notaPendente } from './tela-nota.js';
 import * as dryver from './dryver.js';
 import { daMesmaNota } from './notas.js';
@@ -14,7 +15,7 @@ import { candidatos, contasDe, dePagador, diasDeAtraso, emDias, mesmasPartes, BA
 
 const $ = (s, r = document) => r.querySelector(s);
 const app = $('#app'), janela = $('#janela');
-const E = { usuario: null, acesso: {}, controles: [], atual: null, papel: null, aba: 'resumo', gastos: [], ganhos: [], movs: [], membros: [], contas: [], pagamentos: [], dividas: [], transacoes: [], mes: hojeISO().slice(0, 7), busca: '', limite: 60 };
+const E = { usuario: null, acesso: {}, controles: [], atual: null, papel: null, aba: 'resumo', gastos: [], ganhos: [], movs: [], membros: [], contas: [], pagamentos: [], dividas: [], canais: [], negociacoes: [], transacoes: [], mes: hojeISO().slice(0, 7), busca: '', limite: 60 };
 
 const campo = (rotulo, nome, attrs = {}) => h('label', {}, rotulo, h('input', { name: nome, ...attrs }));
 const escolha = (rotulo, nome, ops, valor, attrs = {}) => {
@@ -99,7 +100,7 @@ async function abrir() {
 async function carregar() {
   const c = E.atual.id;
   localStorage.setItem('fynance-controle', c);
-  const [gastos, todosGanhos, movs, membros, empresas, contas, pagamentos, repasses, dividas] = await Promise.all([db.todos('gastos', c, '*,transacoes(descricao,pagador,instituicao)'), db.todos('ganhos', c), db.todos('movimentos', c), db.membros(c), db.empresas(c), db.contas(c), db.pagamentos(c), db.repasses(c), db.todos('dividas', c, '*', {}, 'criado_em')]);
+  const [gastos, todosGanhos, movs, membros, empresas, contas, pagamentos, repasses, dividas, canais, negociacoes] = await Promise.all([db.todos('gastos', c, '*,transacoes(descricao,pagador,instituicao)'), db.todos('ganhos', c), db.todos('movimentos', c), db.membros(c), db.empresas(c), db.contas(c), db.pagamentos(c), db.repasses(c), db.todos('dividas', c, '*', {}, 'criado_em'), db.canais(c), db.todos('negociacoes', c)]);
   if (E.atual?.id !== c) return;
   // Gasto ligado ao banco herda a conta de lá.
   for (const g of gastos) { g.pagador ||= g.transacoes?.pagador; g.instituicao ||= g.transacoes?.instituicao; }
@@ -110,7 +111,7 @@ async function carregar() {
   const parcelados = parcelar(gastos), porId = {};
   for (const g of parcelados) if (g.parcela) (porId[g.id] ||= []).push(g);
   const emMeses = movs.flatMap((m) => (m.detalhado && m.natureza === 'gasto' && porId[m.id] ? porId[m.id].map((g) => ({ ...m, data: g.data, valor: g.valor_total, parcela: g.parcela })) : [m]));
-  Object.assign(E, { empresas, contas, pagamentos, repasses, dividas, gastos, parcelados, ganhos, movs: emMeses, membros, papel: membros.find((m) => m.user_id === E.usuario.id)?.papel });
+  Object.assign(E, { empresas, contas, pagamentos, repasses, dividas, canais, negociacoes, gastos, parcelados, ganhos, movs: emMeses, membros, papel: membros.find((m) => m.user_id === E.usuario.id)?.papel });
   E.transacoes = movs.some((m) => m.conferir) && podeEditar(E.papel) ? (await db.todos('transacoes', c, '*', { conferir: true })).filter((t) => t.conferir) : [];
   E.sugestoes = podeEditar(E.papel) ? await db.sugerirRepasses(c) : [];
 }
@@ -123,7 +124,7 @@ const paraConferir = () => E.transacoes.length + E.sugestoes.length;
 async function recarregar() { app.setAttribute('aria-busy', 'true'); try { await carregar(); } finally { app.removeAttribute('aria-busy'); } desenhar(); }
 
 // ---------- telas ----------
-const ABAS = { resumo: ['Resumo', () => telaResumo(E, { cabecalho, seletorMes, editar, irPara, mudarMes, pagar })], gastos: ['Gastos', () => telaLista('gastos')], ganhos: ['Ganhos', () => telaLista('ganhos')], metricas: ['Métricas', () => telaMetricas(E, { cabecalho, desenhar, abrirJanela })], dividas: ['Dívidas', () => telaDividas(E, { cabecalho, abrirDivida })], conferir: ['Conferir', telaConferir], importar: ['Importar', telaImportar], pessoas: ['Pessoas', telaPessoas] };
+const ABAS = { resumo: ['Resumo', () => telaResumo(E, { cabecalho, seletorMes, editar, irPara, mudarMes, pagar })], gastos: ['Gastos', () => telaLista('gastos')], ganhos: ['Ganhos', () => telaLista('ganhos')], metricas: ['Métricas', () => telaMetricas(E, { cabecalho, desenhar, abrirJanela })], dividas: ['Dívidas', () => telaDividas(E, { cabecalho, abrirDivida, negociar })], conferir: ['Conferir', telaConferir], importar: ['Importar', telaImportar], pessoas: ['Pessoas', telaPessoas] };
 function desenhar() {
   if (!E.atual) {
     porta(E.acesso.pode_criar ? 'Crie seu primeiro controle' : 'Falta um convite',
@@ -213,6 +214,7 @@ function telaLista(tabela) {
     h('label', { class: 'busca' }, h('span', { class: 'so-leitor' }, 'Buscar'), icone('buscar'), h('input', { type: 'search', value: E.busca, placeholder: 'Item, local ou categoria', oninput: (ev) => { E.busca = ev.target.value; E.limite = 60; pintar(); } })), linhasEl];
 }
 
+const negociar = (id) => { const d = E.dividas.find((x) => x.id === id); if (d) janelaNegociar(E, d, { abrirJanela, formulario, campo, escolha, enviarBtn, avisar, tentar, recarregar, reabrir: negociar }); };
 const abrirDivida = (d) => janelaDivida(E, d, { abrirJanela, fechar: () => janela.close(), formulario, campo, escolha, sugestoes, enviarBtn, avisar, tentar, recarregar });
 
 function abrirJanela(titulo, ...conteudo) {

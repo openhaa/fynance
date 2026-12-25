@@ -1,5 +1,5 @@
 import test from 'node:test'; import a from 'node:assert/strict';
-import { contasDe, parcelar, mesmasPartes, numero, lerNubank, classificar, lerPacote, resumo, porMes, resumoDividas } from '../js/regras.js';
+import { contasDe, parcelar, mesmasPartes, numero, lerNubank, classificar, lerPacote, resumo, porMes, resumoDividas, podeNegociar, canalDe } from '../js/regras.js';
 test('números brasileiros', () => { a.equal(numero('R$ 1.234,56'), 1234.56); a.equal(numero('0,206'), 0.206); a.equal(numero('12.5'), 12.5); a.equal(numero('abc'), null); a.equal(numero(''), null); });
 test('extrato Nubank', () => {
   const r = lerNubank('Data,Valor,Identificador,Descrição\n05/03/2020,-10.50,x1,"Compra, débito"\n05/03/2020,-900.00,x2,Pagamento da fatura - Cartão\n06/03/2020,300.00,x3,Transferência Recebida - Maria Exemplo - 1\n06/03/2020,-44.32,x4,Pagamento de boleto efetuado - Banco\n07/03/2020,44.32,x5,Pagamento de boleto devolvido - Banco\n', 'Maria Exemplo');
@@ -88,4 +88,12 @@ test('dívidas: a conta ligada soma uma vez, e quitar a conta quita a dívida', 
   const r = resumoDividas([d(1, { gasto_id: 'a' }), d(2, { tipo: 'protesto', somar: false }), d(3, { gasto_id: 'b' }), d(4, { pessoa: 'Caio', valor: '0.10' }), d(5, { situacao: 'paga' })], [g('a', true, '2026-01-10', 90), g('b', false, '2026-02-01', 100), g('c', true, '2026-01-10', 50.2)], '2026-03-01');
   a.equal(r.total, 150.3); a.equal(r.fora, 100); a.equal(r.totalContas, 50.2); a.deepEqual(r.pessoas.map((p) => [p.pessoa, p.total, p.lista.length]), [['Bia', 100, 2], ['Caio', 0.1, 1]]);
   a.deepEqual([r.protestos.n, r.negativacoes.n], [1, 2]); a.deepEqual(r.pagas.map((x) => [x.id, x.paga_em]), [[3, '2026-02-01'], [5, undefined]]);
+});
+test('negociação: o acordo troca o valor, e o canal aparece só depois de 3 meses', () => {
+  const d = { id: 1, pessoa: 'Bia', tipo: 'negativacao', situacao: 'aberta', somar: true, valor: '100.00', vencimento: '2025-11-30' }, n = (situacao) => ({ divida_id: 1, situacao, valor: '40.00', parcelas: 2 });
+  a.equal(resumoDividas([d], [], '2026-03-01', [n('proposta')]).total, 100);
+  const r = resumoDividas([d], [], '2026-03-01', [n('proposta'), n('aceita')]); a.equal(r.total, 40); a.deepEqual([r.pessoas[0].lista[0].situacao, r.pessoas[0].lista[0].valor_original], ['acordo', '100.00']);
+  a.equal(podeNegociar(d, '2026-02-28'), false); a.equal(podeNegociar(d, '2026-03-01'), true); a.equal(podeNegociar({ ...d, vencimento: null }, '2026-03-01'), false); a.equal(podeNegociar({ ...d, vencimento: null, registrado_em: '2025-01-01' }, '2026-03-01'), true);
+  for (const x of [{ situacao: 'contestada' }, { credor_empresa: false }, { situacao: 'paga' }]) a.equal(podeNegociar({ ...d, ...x }, '2026-03-01'), false);
+  a.equal(canalDe([{ credor: 'Itaú' }], ' ITAU ').credor, 'Itaú'); a.equal(canalDe([{ credor: 'Itaú' }], null), null);
 });

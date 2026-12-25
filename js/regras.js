@@ -222,9 +222,11 @@ export function prazo(data, hoje) {
 }
 
 // Dívidas em aberto por pessoa. A conta ligada a uma dívida não soma de novo, e a dívida é dada como paga junto com ela.
-export function resumoDividas(dividas, gastos, hoje) {
+// O acordo aceito põe o valor novo no lugar do antigo, que fica em valor_original.
+export function resumoDividas(dividas, gastos, hoje, negociacoes = []) {
+  const acordos = new Map(negociacoes.filter((n) => n.situacao === 'aceita').map((n) => [n.divida_id, n]));
   const soma = (ls) => Math.round(ls.reduce((s, l) => s + Number(l.valor ?? l.total), 0) * 100) / 100, porId = new Map(gastos.map((g) => [g.id, g]));
-  const todas = dividas.map((d) => { const g = porId.get(d.gasto_id), quitou = g && !g.a_pagar && d.situacao !== 'paga'; return quitou ? { ...d, situacao: 'paga', paga_em: g.data } : d; });
+  const todas = dividas.map((x) => { const n = acordos.get(x.id), d = n ? { ...x, valor: n.valor, valor_original: x.valor, acordo: n, situacao: x.situacao === 'aberta' ? 'acordo' : x.situacao } : x; const g = porId.get(d.gasto_id), quitou = g && !g.a_pagar && d.situacao !== 'paga'; return quitou ? { ...d, situacao: 'paga', paga_em: g.data } : d; });
   const abertas = todas.filter((d) => d.situacao !== 'paga'), contam = abertas.filter((d) => d.somar !== false), ligadas = new Set(dividas.map((d) => d.gasto_id).filter(Boolean));
   const contas = atrasos(gastos.filter((g) => !ligadas.has(g.id)), hoje).abertas, pessoas = new Map();
   for (const d of [...abertas].sort((a, b) => b.valor - a.valor)) pessoas.set(d.pessoa, [...(pessoas.get(d.pessoa) || []), d]);
@@ -233,3 +235,10 @@ export function resumoDividas(dividas, gastos, hoje) {
     pessoas: [...pessoas].map(([pessoa, lista]) => ({ pessoa, lista, total: soma(lista.filter((d) => d.somar !== false)) })).sort((a, b) => a.pessoa.localeCompare(b.pessoa, 'pt-BR')),
     pagas: todas.filter((d) => d.situacao === 'paga').sort((a, b) => (b.paga_em || '').localeCompare(a.paga_em || '')) };
 }
+// Três meses depois do vencimento ou, sem ele, do registro. Dívida com pessoa não tem canal de negociação.
+export function podeNegociar(d, hoje) {
+  const desde = d.vencimento || d.registrado_em; if (!desde || d.credor_empresa === false || !['aberta', 'acordo'].includes(d.situacao)) return false;
+  const [a, m, dia] = desde.split('-').map(Number), t = a * 12 + m - 1 + 3, ano = Math.floor(t / 12), mes = (t % 12) + 1, ultimo = new Date(Date.UTC(ano, mes, 0)).getUTCDate();
+  return hoje > `${ano}-${String(mes).padStart(2, '0')}-${String(Math.min(dia, ultimo)).padStart(2, '0')}`;
+}
+export const canalDe = (canais, credor) => (credor ? canais.find((c) => semAcento(c.credor.trim()) === semAcento(credor.trim())) || null : null);
