@@ -51,6 +51,7 @@ export function classificar(descricao, valor, nomeTitular = '') {
   return [valor < 0 ? 'gasto' : 'ganho', null];
 }
 
+export const ehNubank = (texto) => { const c = semAcento(texto.replace(/^\uFEFF/, '').split(/\r?\n/)[0]).replace(/"/g, '').split(',').map((x) => x.trim()); return ['data', 'valor', 'identificador', 'descricao'].every((n) => c.includes(n)) || ['date', 'title', 'amount'].every((n) => c.includes(n)); };
 // Nubank: extrato (Data,Valor,Identificador,Descrição) e fatura (date,title,amount).
 export function lerNubank(texto, titular) {
   const [cab, ...linhas] = lerCSV(texto.replace(/^\uFEFF/, ''));

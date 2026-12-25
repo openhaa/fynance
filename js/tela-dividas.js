@@ -2,6 +2,7 @@
 import * as db from './dados.js';
 import { h, icone, botaoIcone } from './ui.js';
 import { emParcelas } from './negociar.js';
+import { fimDivida } from './tela-plano.js';
 import { reais, dataBR, hojeISO, numero, contasDe, contasAPagar, podeLancar, podeEditar, podeNegociar, resumoDividas } from './regras.js';
 
 const TIPOS = { protesto: 'Protesto em cartório', negativacao: 'Negativação', outra: 'Outra dívida' };
@@ -38,10 +39,11 @@ export function janelaDivida(E, d, { abrirJanela, fechar, formulario, campo, esc
   if (v.gasto_id && !contas.some(([id]) => id === v.gasto_id)) { const g = E.gastos.find((x) => x.id === v.gasto_id); contas.unshift([v.gasto_id, g ? `${g.descricao}, ${dataBR(g.data)}, ${reais(Number(g.valor_total))}` : 'Conta ligada']); }
   const empresa = h('input', { type: 'checkbox', name: 'credor_empresa', checked: v.credor_empresa !== false });
   const somar = h('input', { type: 'checkbox', name: 'somar', checked: v.somar !== false });
+  const faixa = (t, nome, a, b) => { if (!t?.trim()) return null; const n = numero(t); if (n === null || n < a || n > b) throw new Error(`Confira o campo ${nome}.`); return n; }, br = (n) => (n == null ? '' : String(Number(n)).replace('.', ','));
   const f = formulario(async (x) => {
     const valor = numero(x.valor); if (valor === null || valor < 0) throw new Error('Confira o campo Valor.');
     const paga = x.situacao === 'paga'; if (paga && x.paga_em > hojeISO()) throw new Error('A data do pagamento não pode ser no futuro.');
-    const linha = { pessoa: x.pessoa.trim(), em_nome_de: texto(x.em_nome_de), tipo: x.tipo, credor: texto(x.credor), cartorio: x.tipo === 'protesto' ? texto(x.cartorio) : null, contrato: texto(x.contrato), vencimento: x.vencimento || null, registrado_em: x.registrado_em || null, valor, situacao: x.situacao, paga_em: paga ? x.paga_em || null : null, somar: somar.checked, credor_empresa: empresa.checked, gasto_id: x.gasto_id || null, observacao: texto(x.observacao) };
+    const linha = { pessoa: x.pessoa.trim(), em_nome_de: texto(x.em_nome_de), tipo: x.tipo, credor: texto(x.credor), cartorio: x.tipo === 'protesto' ? texto(x.cartorio) : null, contrato: texto(x.contrato), vencimento: x.vencimento || null, registrado_em: x.registrado_em || null, valor, situacao: x.situacao, paga_em: paga ? x.paga_em || null : null, juros_mes: faixa(x.juros_mes, 'Juros por mês', 0, 100), parcela_mes: faixa(x.parcela_mes, 'Quanto paga por mês', 0.01, 1e9), somar: somar.checked, credor_empresa: empresa.checked, gasto_id: x.gasto_id || null, observacao: texto(x.observacao) };
     if (d) await db.alterar('dividas', d.id, linha); else await db.inserir('dividas', { ...linha, controle_id: E.atual.id });
     fechar(); avisar('Dívida salva.'); await recarregar();
   },
@@ -50,6 +52,7 @@ export function janelaDivida(E, d, { abrirJanela, fechar, formulario, campo, esc
   campo('Credor', 'credor', { maxlength: 120, list: 'd-credor', placeholder: 'Deixe vazio se não souber', value: v.credor || '' }), h('label', { class: 'marcar' }, empresa, h('span', {}, 'O credor é uma empresa')), campo('Cartório', 'cartorio', { maxlength: 120, value: v.cartorio || '' }),
   h('div', { class: 'dupla' }, campo('Vencimento', 'vencimento', { type: 'date', value: v.vencimento || '' }), campo('Data do registro', 'registrado_em', { type: 'date', value: v.registrado_em || '' }),
     escolha('Situação', 'situacao', Object.entries(SITUACOES), v.situacao || 'aberta', { onchange: () => mostrar() }), campo('Paga em', 'paga_em', { type: 'date', max: hojeISO(), value: v.paga_em || '' }), campo('Contrato', 'contrato', { maxlength: 60, value: v.contrato || '' })),
+  h('div', { class: 'dupla' }, campo('Juros por mês (%)', 'juros_mes', { inputmode: 'decimal', placeholder: 'Opcional', value: br(v.juros_mes) }), campo('Quanto paga por mês (R$)', 'parcela_mes', { inputmode: 'decimal', placeholder: 'Opcional', value: br(v.parcela_mes) })),
   escolha('Conta já lançada em Gastos', 'gasto_id', [['', 'Nenhuma'], ...contas], v.gasto_id || ''),
   h('label', { class: 'marcar' }, somar, h('span', {}, 'Somar no total. Desmarque se for a mesma dívida de outro registro.')),
   campo('Observação', 'observacao', { maxlength: 500, value: v.observacao || '' }),

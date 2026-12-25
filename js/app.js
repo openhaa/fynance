@@ -5,17 +5,27 @@ import { telaResumo } from './tela-resumo.js';
 import { telaMetricas } from './tela-metricas.js';
 import { telaDividas, janelaDivida } from './tela-dividas.js';
 import { janelaNegociar } from './negociar.js';
+import { telaPainel } from './tela-painel.js';
+import { telaOrcamento } from './tela-orcamento.js';
+import { telaRecorrentes } from './tela-recorrentes.js';
+import { telaPlano } from './tela-plano.js';
+import { secaoCategorias } from './tela-categorizar.js';
+import { janelaPerguntar } from './perguntar.js';
+import { aplicarRegras } from './regras-categoria.js';
+import { categorias } from './categorias.js';
+import { apelidos } from './metricas.js';
+import { decodificar, lerCSVBanco, lerOFX, semRepetidos } from './extratos.js';
 import { abrirNota, notaPendente } from './tela-nota.js';
 import * as dryver from './dryver.js';
 import { daMesmaNota } from './notas.js';
 import { campoCategoria } from './campo-categoria.js';
 import { campoPagamento } from './campo-pagador.js';
 import { cnpjValido, consultar } from './empresas.js';
-import { candidatos, contasDe, dePagador, diasDeAtraso, emDias, mesmasPartes, BANCOS, parcelar, reais, dataBR, hojeISO, semAcento, numero, PAPEIS, podeLancar, podeEditar, lerNubank, lerPacote } from './regras.js';
+import { candidatos, contasDe, dePagador, diasDeAtraso, emDias, mesmasPartes, BANCOS, parcelar, reais, dataBR, hojeISO, semAcento, numero, PAPEIS, podeLancar, podeEditar, ehNubank, lerNubank, lerPacote } from './regras.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const app = $('#app'), janela = $('#janela');
-const E = { usuario: null, acesso: {}, controles: [], atual: null, papel: null, aba: 'resumo', gastos: [], ganhos: [], movs: [], membros: [], contas: [], pagamentos: [], dividas: [], canais: [], negociacoes: [], transacoes: [], mes: hojeISO().slice(0, 7), busca: '', limite: 60 };
+const E = { usuario: null, acesso: {}, controles: [], atual: null, papel: null, aba: 'resumo', gastos: [], ganhos: [], movs: [], membros: [], contas: [], pagamentos: [], dividas: [], canais: [], negociacoes: [], orcamentos: [], metas: [], bens: [], saldos: [], regras_categoria: [], recorrentes_ocultos: [], nomes: {}, filtros: {}, transacoes: [], mes: hojeISO().slice(0, 7), busca: '', limite: 60 };
 
 const campo = (rotulo, nome, attrs = {}) => h('label', {}, rotulo, h('input', { name: nome, ...attrs }));
 const escolha = (rotulo, nome, ops, valor, attrs = {}) => {
@@ -100,7 +110,7 @@ async function abrir() {
 async function carregar() {
   const c = E.atual.id;
   localStorage.setItem('fynance-controle', c);
-  const [gastos, todosGanhos, movs, membros, empresas, contas, pagamentos, repasses, dividas, canais, negociacoes] = await Promise.all([db.todos('gastos', c, '*,transacoes(descricao,pagador,instituicao)'), db.todos('ganhos', c), db.todos('movimentos', c), db.membros(c), db.empresas(c), db.contas(c), db.pagamentos(c), db.repasses(c), db.todos('dividas', c, '*', {}, 'criado_em'), db.canais(c), db.todos('negociacoes', c)]);
+  const [gastos, todosGanhos, movs, membros, empresas, contas, pagamentos, repasses, dividas, canais, negociacoes, orcamentos, metas, bens, saldos, regras_categoria, recorrentes_ocultos] = await Promise.all([db.todos('gastos', c, '*,transacoes(descricao,pagador,instituicao)'), db.todos('ganhos', c), db.todos('movimentos', c), db.membros(c), db.empresas(c), db.contas(c), db.pagamentos(c), db.repasses(c), db.todos('dividas', c, '*', {}, 'criado_em'), db.canais(c), db.todos('negociacoes', c), db.tabela('orcamentos', c), db.tabela('metas', c), db.tabela('bens', c), db.saldos(c), db.tabela('regras_categoria', c), db.tabela('recorrentes_ocultos', c)]);
   if (E.atual?.id !== c) return;
   // Gasto ligado ao banco herda a conta de lá.
   for (const g of gastos) { g.pagador ||= g.transacoes?.pagador; g.instituicao ||= g.transacoes?.instituicao; }
@@ -111,7 +121,7 @@ async function carregar() {
   const parcelados = parcelar(gastos), porId = {};
   for (const g of parcelados) if (g.parcela) (porId[g.id] ||= []).push(g);
   const emMeses = movs.flatMap((m) => (m.detalhado && m.natureza === 'gasto' && porId[m.id] ? porId[m.id].map((g) => ({ ...m, data: g.data, valor: g.valor_total, parcela: g.parcela })) : [m]));
-  Object.assign(E, { empresas, contas, pagamentos, repasses, dividas, canais, negociacoes, gastos, parcelados, ganhos, movs: emMeses, membros, papel: membros.find((m) => m.user_id === E.usuario.id)?.papel });
+  Object.assign(E, { empresas, contas, pagamentos, repasses, dividas, canais, negociacoes, orcamentos, metas, bens, saldos, regras_categoria, recorrentes_ocultos, nomes: apelidos(gastos), gastos, parcelados, ganhos, movs: aplicarRegras(emMeses, regras_categoria), membros, papel: membros.find((m) => m.user_id === E.usuario.id)?.papel });
   E.transacoes = movs.some((m) => m.conferir) && podeEditar(E.papel) ? (await db.todos('transacoes', c, '*', { conferir: true })).filter((t) => t.conferir) : [];
   E.sugestoes = podeEditar(E.papel) ? await db.sugerirRepasses(c) : [];
 }
@@ -124,7 +134,8 @@ const paraConferir = () => E.transacoes.length + E.sugestoes.length;
 async function recarregar() { app.setAttribute('aria-busy', 'true'); try { await carregar(); } finally { app.removeAttribute('aria-busy'); } desenhar(); }
 
 // ---------- telas ----------
-const ABAS = { resumo: ['Resumo', () => telaResumo(E, { cabecalho, seletorMes, editar, irPara, mudarMes, pagar })], gastos: ['Gastos', () => telaLista('gastos')], ganhos: ['Ganhos', () => telaLista('ganhos')], metricas: ['Métricas', () => telaMetricas(E, { cabecalho, desenhar, abrirJanela })], dividas: ['Dívidas', () => telaDividas(E, { cabecalho, abrirDivida, negociar })], conferir: ['Conferir', telaConferir], importar: ['Importar', telaImportar], pessoas: ['Pessoas', telaPessoas] };
+const pecas = () => ({ cabecalho, seletorMes, irPara, desenhar, abrirJanela, fechar: () => janela.close(), formulario, campo, escolha, enviarBtn, avisar, tentar, recarregar, perguntar: () => janelaPerguntar(E, { abrirJanela, formulario, enviarBtn }) });
+const ABAS = { resumo: ['Resumo', () => telaResumo(E, { cabecalho, seletorMes, editar, irPara, mudarMes, pagar })], painel: ['Painel', () => telaPainel(E, pecas())], gastos: ['Gastos', () => telaLista('gastos')], ganhos: ['Ganhos', () => telaLista('ganhos')], metricas: ['Métricas', () => telaMetricas(E, { cabecalho, desenhar, abrirJanela })], orcamento: ['Orçamento', () => telaOrcamento(E, pecas())], recorrentes: ['Recorrentes', () => telaRecorrentes(E, pecas())], plano: ['Plano', () => telaPlano(E, pecas())], dividas: ['Dívidas', () => telaDividas(E, { cabecalho, abrirDivida, negociar })], conferir: ['Conferir', telaConferir], importar: ['Importar', telaImportar], pessoas: ['Pessoas', telaPessoas] };
 function desenhar() {
   if (!E.atual) {
     porta(E.acesso.pode_criar ? 'Crie seu primeiro controle' : 'Falta um convite',
@@ -132,7 +143,7 @@ function desenhar() {
       E.acesso.pode_criar && formNovoControle(), h('button', { class: 'link', onclick: sair }, 'Sair'));
     return;
   }
-  const visiveis = Object.keys(ABAS).filter((a) => podeEditar(E.papel) || !['importar', 'conferir'].includes(a)).filter((a) => a !== 'conferir' || paraConferir() || E.repasses.length);
+  const visiveis = Object.keys(ABAS).filter((a) => podeEditar(E.papel) || !['importar', 'conferir'].includes(a));
   if (!visiveis.includes(E.aba)) E.aba = 'resumo';
   const sel = h('select', { 'aria-label': 'Controle', onchange: (ev) => {
     if (ev.target.value === '+') { ev.target.value = E.atual.id; abrirJanela('Novo controle', formNovoControle()); return; }
@@ -141,11 +152,11 @@ function desenhar() {
   sel.value = E.atual.id;
   const foco = document.activeElement?.dataset?.foco, item = (a, extra) => h('button', { class: extra ? 'extra' : null, 'data-foco': `aba-${a}`, 'aria-current': a === E.aba ? 'page' : null, onclick: () => irPara(a) },
     icone(a), h('span', {}, ABAS[a][0]), a === 'conferir' && paraConferir() > 0 && h('span', { class: 'conta-itens' }, String(paraConferir())));
-  const principais = ['resumo', 'gastos', 'metricas'], resto = visiveis.filter((a) => !principais.includes(a));
+  const principais = ['resumo', 'painel', 'gastos'], resto = visiveis.filter((a) => !principais.includes(a));
   const abrirMais = () => abrirJanela('Mais', h('div', { class: 'mais-opcoes' }, resto.map((a) => h('button', { onclick: () => { janela.close(); irPara(a); } }, icone(a), ABAS[a][0], a === 'conferir' && paraConferir() > 0 && h('span', { class: 'conta-itens' }, String(paraConferir())))),
     h('button', { onclick: sair }, icone('sair'), 'Sair da conta')), h('div', { class: 'aparencia' }, h('h3', {}, 'Aparência'), seletorTema(true)));
   const itens = visiveis.map((a) => item(a, !principais.includes(a)));
-  if (podeLancar(E.papel)) itens.splice(visiveis.indexOf('metricas'), 0, h('button', { class: 'lancar', 'aria-label': 'Lançar gasto', onclick: () => editar('gastos') }, icone('mais')));
+  if (podeLancar(E.papel)) itens.splice(visiveis.indexOf('gastos'), 0, h('button', { class: 'lancar', 'aria-label': 'Lançar gasto', onclick: () => editar('gastos') }, icone('mais')));
   app.replaceChildren(h('div', { class: 'casca' },
     h('div', { class: 'lateral' }, h('header', {}, marca(), h('div', { class: 'troca-controle' }, sel)),
       h('nav', { 'aria-label': 'Seções' }, itens, h('button', { class: 'menu', 'aria-current': resto.includes(E.aba) ? 'page' : null, onclick: abrirMais }, icone('menu'), h('span', {}, 'Mais')),
@@ -154,8 +165,8 @@ function desenhar() {
     h('main', { class: `tela-${E.aba}` }, ABAS[E.aba][1]())));
   if (foco) app.querySelector(`[data-foco="${foco}"]`)?.focus({ preventScroll: true });
 }
-function irPara(aba, busca = '') { E.aba = aba; E.busca = busca; E.limite = 60; desenhar(); scrollTo(0, 0); }
-const mudarMes = (mes) => { E.mes = mes; E.limite = 60; desenhar(); };
+function irPara(aba, busca = '', filtros = {}) { E.aba = aba; E.busca = busca; E.filtros = filtros; if (filtros.de) E.mes = ''; else if (aba === 'gastos' && !E.mes) E.mes = hojeISO().slice(0, 7); E.limite = 60; desenhar(); scrollTo(0, 0); }
+const mudarMes = (mes) => { E.mes = mes; E.filtros = { ...E.filtros, de: '', ate: '' }; E.limite = 60; desenhar(); };
 const cabecalho = (titulo, ...acoes) => h('div', { class: 'cabecalho' }, h('h1', {}, titulo), ...acoes);
 
 // Anda mês a mês ou abre a grade de meses. "" quer dizer todos os meses.
@@ -187,15 +198,16 @@ function telaLista(tabela) {
   const linha = (l) => {
     const generica = l.detalhado === false, medida = `${Number(l.quantidade).toLocaleString('pt-BR')} ${l.medida}`;
     return h('li', { class: generica ? 'generica' : null }, h('span', { class: 'nome' }, l.descricao, gasto && (l.a_pagar || l.data > hoje) && h('span', { class: 'etiqueta' }, l.a_pagar && l.data < hoje ? 'Em atraso' : 'A pagar'), gasto && diasDeAtraso(l) > 0 && h('span', { class: 'etiqueta' }, `Paga com ${emDias(diasDeAtraso(l))} de atraso`)),
-      h('span', { class: 'onde' }, [generica ? 'Fatura ou extrato, sem detalhe dos itens' : l.local, l.parcela && `parcela ${l.parcela}`, dePagador(l)].filter(Boolean).join(' · ')), h('span', { class: 'cat' }, generica ? '' : l.categoria),
+      h('span', { class: 'onde' }, [generica ? (l.regra ? `${l.categoria} · fatura ou extrato` : 'Fatura ou extrato, sem detalhe dos itens') : l.local, l.parcela && `parcela ${l.parcela}`, dePagador(l)].filter(Boolean).join(' · ')), h('span', { class: 'cat' }, generica && !l.regra ? '' : l.categoria),
       h('span', { class: 'qtd' }, gasto && !generica && Number(l.quantidade) !== 1 ? medida : ''),
       h('span', { class: `valor${gasto ? '' : ' verde'}` }, reais(valor(l))),
       !generica && podeEditar(E.papel) && botaoIcone('editar', `Editar ${l.descricao}`, () => editar(tabela, E[tabela].find((x) => x.id === l.id))));
   };
   const pintar = () => {
-    const q = semAcento(E.busca);
+    const q = semAcento(E.busca), F = E.filtros, iguais = (a, b) => semAcento(a || '') === semAcento(b);
+    const passa = (l) => (!F.categoria || iguais(l.categoria, F.categoria)) && (!F.pessoa || iguais(l.dinheiro_de || l.pagador, F.pessoa) || l.partes?.some((p) => iguais(p.pagador, F.pessoa))) && (!F.conta || iguais(l.instituicao, F.conta) || l.partes?.some((p) => iguais(p.instituicao, F.conta))) && (!F.de || l.data >= F.de) && (!F.ate || l.data <= F.ate);
     const genericas = E.movs.filter((m) => !m.detalhado && m.natureza === natureza);
-    const linhas = [...(gasto ? E.parcelados : E.ganhos), ...genericas].filter((l) => (!E.mes || l.data.startsWith(E.mes)) && (!q || semAcento(`${l.descricao} ${l.local} ${l.categoria} ${l.subcategoria || ''} ${l.etiqueta || ''} ${dePagador(l)} ${l.partes?.map((p) => p.pagador || '').join(' ') || ''}`).includes(q)))
+    const linhas = [...(gasto ? E.parcelados : E.ganhos), ...genericas].filter((l) => (!E.mes || l.data.startsWith(E.mes)) && passa(l) && (!q || semAcento(`${l.descricao} ${l.local} ${l.categoria} ${l.subcategoria || ''} ${l.etiqueta || ''} ${dePagador(l)} ${l.partes?.map((p) => p.pagador || '').join(' ') || ''}`).includes(q)))
       .sort((a, b) => b.data.localeCompare(a.data));
     const totais = {}, dias = new Map();
     for (const l of linhas) totais[l.data] = (totais[l.data] || 0) + valor(l);
@@ -209,9 +221,17 @@ function telaLista(tabela) {
         h('p', {}, E.busca && E.mes ? `A busca olhou só ${nomeMes(E.mes)}.` : E.busca ? 'Tente outra palavra.' : 'Escolha outro mês ou faça um lançamento.'),
         E.busca && E.mes && h('button', { onclick: () => mudarMes('') }, 'Buscar em todos os meses'))]));
   };
+  // Categoria, pessoa, conta e datas. Ficam abertos quando algum está em uso.
+  const F = E.filtros, usados = Object.values(F).filter(Boolean).length, mudou = (k) => (ev) => { E.filtros = { ...E.filtros, [k]: ev.target.value }; if (k === 'de' || k === 'ate') E.mes = ''; E.limite = 60; desenhar(); };
+  const opcoes = (vs, v) => [['', 'Todas'], ...[...new Set([...vs, v].filter(Boolean))].map((x) => [x, x])], contas = contasDe(E.contas, E.movs);
+  const filtros = h('details', { class: 'mais-filtros', open: usados > 0 || Boolean(E.filtrosAbertos), ontoggle: (ev) => { E.filtrosAbertos = ev.target.open; } }, h('summary', {}, icone('filtro'), usados ? `Filtros (${usados})` : 'Filtros'), h('div', { class: 'campos-filtro' },
+    escolha('Categoria', 'f-categoria', opcoes(gasto ? [...categorias(E.gastos), 'Sem detalhe'] : unicos(E.ganhos, 'categoria'), F.categoria), F.categoria || '', { onchange: mudou('categoria'), 'data-foco': 'f-categoria' }),
+    gasto && escolha('De quem', 'f-pessoa', opcoes(contas.keys(), F.pessoa), F.pessoa || '', { onchange: mudou('pessoa'), 'data-foco': 'f-pessoa' }), gasto && escolha('Conta ou cartão', 'f-conta', opcoes([...contas.values()].flatMap((x) => [...x]), F.conta), F.conta || '', { onchange: mudou('conta'), 'data-foco': 'f-conta' }),
+    campo('Desde', 'f-de', { type: 'date', value: F.de || '', onchange: mudou('de'), 'data-foco': 'f-de' }), campo('Até o dia', 'f-ate', { type: 'date', value: F.ate || '', onchange: mudou('ate'), 'data-foco': 'f-ate' }),
+    usados > 0 && h('button', { type: 'button', class: 'link', onclick: () => { E.filtros = {}; if (!E.mes) E.mes = hojeISO().slice(0, 7); desenhar(); } }, 'Limpar filtros')));
   pintar(); if (!gasto) pintarColeta();
   return [cabecalho(gasto ? 'Gastos' : 'Ganhos', seletorMes(E.mes, true), !gasto && botaoDryver('Coletar do Dryver'), podeLancar(E.papel) && h('button', { class: `forte${gasto ? ' so-largo' : ''}`, onclick: () => editar(tabela) }, icone('mais'), gasto ? 'Lançar gasto' : 'Lançar ganho')), !gasto && painelColeta,
-    h('label', { class: 'busca' }, h('span', { class: 'so-leitor' }, 'Buscar'), icone('buscar'), h('input', { type: 'search', value: E.busca, placeholder: 'Item, local ou categoria', oninput: (ev) => { E.busca = ev.target.value; E.limite = 60; pintar(); } })), linhasEl];
+    h('label', { class: 'busca' }, h('span', { class: 'so-leitor' }, 'Buscar'), icone('buscar'), h('input', { type: 'search', value: E.busca, placeholder: 'Item, local ou categoria', oninput: (ev) => { E.busca = ev.target.value; E.limite = 60; pintar(); } })), filtros, linhasEl];
 }
 
 const negociar = (id) => { const d = E.dividas.find((x) => x.id === id); if (d) janelaNegociar(E, d, { abrirJanela, formulario, campo, escolha, enviarBtn, avisar, tentar, recarregar, reabrir: negociar }); };
@@ -339,7 +359,7 @@ function telaRepasses() {
 }
 
 function telaConferir() {
-  return [cabecalho('Conferir'), ...telaRepasses(), E.transacoes.length > 0 && h('h2', {}, 'Possíveis repetidos'), E.transacoes.length > 0 && h('p', { class: 'explica' }, 'Estes lançamentos da fatura ou do extrato podem ser uma compra que você já detalhou. Até você confirmar, os dois valores entram na soma. Escolha a certa para não contar em dobro.'),
+  return [cabecalho('Conferir'), ...telaRepasses(),  E.transacoes.length > 0 && h('h2', {}, 'Possíveis repetidos'), E.transacoes.length > 0 && h('p', { class: 'explica' }, 'Estes lançamentos da fatura ou do extrato podem ser uma compra que você já detalhou. Até você confirmar, os dois valores entram na soma. Escolha a certa para não contar em dobro.'),
     h('ul', { class: 'conferencias' }, E.transacoes.map((t) => {
       const tabela = t.tipo === 'ganho' ? 'ganhos' : 'gastos';
       // Compra dividida: quem procura a cobrança é cada parte, não os itens.
@@ -352,7 +372,7 @@ function telaConferir() {
           for (const id of grupos[$('select', s).value]?.ids || []) await db.alterar(daParte.has(id) ? 'pagamentos' : tabela, id, { transacao_id: t.id });
           await db.alterar('transacoes', t.id, { conferir: false, revisado: true }); await recarregar();
         }, ev.target) }, 'Confirmar'));
-    }))];
+    })), ...secaoCategorias(E, pecas())].filter(Boolean);
 }
 
 // ---------- Dryver ----------
@@ -443,25 +463,32 @@ function painelDryver() {
 
 function telaImportar() {
   const andamento = h('p', { class: 'fraco', role: 'status' });
-  const nomes = h('span', { class: 'fraco' }, 'CSV do Nubank ou pacote do Fynance (.json)');
+  const nomes = h('span', { class: 'fraco' }, 'OFX ou CSV do banco, ou pacote do Fynance (.json)');
   pintarColeta();
   return [cabecalho('Importar'), painelDryver(), painelColeta, h('section', { class: 'painel estreito' },
-    h('p', { class: 'fraco' }, 'Aceita o CSV do extrato ou da fatura do Nubank e o pacote de importação do Fynance. Repetir o mesmo arquivo não duplica nada.'),
+    h('p', { class: 'fraco' }, 'Aceita OFX e CSV de extrato ou fatura de qualquer banco, e o pacote de importação do Fynance. Repetir o mesmo arquivo não duplica nada.'),
     formulario(async (d, f) => {
-      const arquivos = [...f.elements.arquivo.files]; let novas = 0;
+      const arquivos = [...f.elements.arquivo.files], dono = d.dono?.trim() || null, instituicao = d.instituicao.trim(); let novas = 0, repetidos = 0;
       for (const a of arquivos) {
-        const texto = await a.text();
-        const p = a.name.endsWith('.json') ? lerPacote(texto) : { transacoes: lerNubank(texto, d.titular).map((t) => ({ ...t, pagador: d.dono?.trim() || null, instituicao: 'Nubank' })) };
+        const texto = decodificar(await a.arrayBuffer()), nome = a.name.toLowerCase(), ofx = nome.endsWith('.ofx') || /<OFX>/i.test(texto.slice(0, 2000));
+        let p;
+        if (nome.endsWith('.json')) p = lerPacote(texto);
+        else {
+          const nubank = !ofx && ehNubank(texto), doBanco = nubank ? 'Nubank' : instituicao, lidas = (nubank ? lerNubank(texto, d.titular) : ofx ? lerOFX(texto, d.titular) : lerCSVBanco(texto, d.titular, d.tipo === 'fatura')).map((t) => ({ ...t, pagador: dono, instituicao: doBanco }));
+          if (!doBanco) throw new Error('Informe de qual banco é o arquivo.');
+          const datas = lidas.map((t) => t.data).sort(), limpas = semRepetidos(lidas, await db.transacoesEntre(E.atual.id, datas[0], datas.at(-1))); repetidos += lidas.length - limpas.length; p = { transacoes: limpas };
+        }
         for (const [t, linhas] of Object.entries(p)) novas += await db.importar(t, E.atual.id, linhas, (n, de) => { andamento.textContent = `${a.name}: ${t} ${n} de ${de}`; });
       }
       andamento.textContent = 'Cruzando com o que já existe…';
       const ligadas = await db.rpc('cruzar', { controle: E.atual.id });
-      await recarregar(); avisar(`${novas} registros novos. ${ligadas} compras ligadas à fatura ou ao extrato.`);
+      await recarregar(); avisar(`${novas} registros novos. ${ligadas} compras ligadas à fatura ou ao extrato.${repetidos ? ` ${repetidos} já tinham entrado por outro arquivo.` : ''}`);
     },
     campo('Seu nome como aparece no banco', 'titular', { placeholder: 'Para não contar transferências entre suas contas', autocomplete: 'name' }),
     campo('De quem é a conta ou o cartão', 'dono', { required: true, maxlength: 60, list: 'd-dono', placeholder: 'Ex.: seu primeiro nome', value: [...contasDe(E.contas, E.movs)].find(([, is]) => is.includes('Nubank'))?.[0] || '' }), sugestoes('d-dono', [...contasDe(E.contas, E.movs).keys()]),
+    h('div', { class: 'dupla' }, campo('Banco', 'instituicao', { maxlength: 60, list: 'd-instituicao', required: true, value: 'Nubank' }), escolha('Se for CSV, é', 'tipo', [['extrato', 'Extrato da conta'], ['fatura', 'Fatura do cartão']])), sugestoes('d-instituicao', [...new Set([...E.contas.map((c) => c.instituicao), ...BANCOS])]),
     h('label', { class: 'soltar' }, icone('arquivo'), h('b', {}, 'Arquivos: escolha ou solte aqui'), nomes,
-      h('input', { type: 'file', name: 'arquivo', multiple: true, required: true, accept: '.csv,.json', onchange: (ev) => { nomes.textContent = [...ev.target.files].map((a) => a.name).join(', ') || 'Nenhum arquivo escolhido'; } })), enviarBtn('Importar')), andamento)];
+      h('input', { type: 'file', name: 'arquivo', multiple: true, required: true, accept: '.csv,.json,.ofx,.txt', onchange: (ev) => { nomes.textContent = [...ev.target.files].map((a) => a.name).join(', ') || 'Nenhum arquivo escolhido'; } })), enviarBtn('Importar')), andamento)];
 }
 
 function telaPessoas() {

@@ -34,6 +34,12 @@ O vencimento continua guardado depois do pagamento. O Resumo soma o que está em
 A conta a pagar guarda a linha digitável e o Pix copia e cola (`banco/011-codigos-de-pagamento.sql`, `js/pagamento.js`). Os dígitos são conferidos antes de gravar, o QR Code é lido no próprio aparelho (`js/ler-qr.js`), e o site só mostra e copia os códigos: o pagamento é feito no aplicativo do banco. Bibliotecas em `vendor/`: jsQR (Apache 2.0), zxing-wasm (MIT, para a câmera) e qrcode-generator (MIT).
 
 ## Dívidas
+**Painel** (`js/tela-painel.js`) mostra ganhos, gastos, ritmo do mês, categorias, lugares e fontes de renda no período escolhido. As contas ficam em `js/painel.js` e os gráficos, em SVG e com tabela, em `js/graficos.js`. **Orçamento**, **Recorrentes** e **Plano** (próximos passos, metas e patrimônio) usam `banco/018-planejar.sql`, `js/planejar.js` e `js/recorrentes.js`. As ideias vieram do [Broke](https://github.com/nextwork-projects/broke) (MIT), reescritas para o Brasil.
+
+Em **Conferir**, a pessoa dá categoria aos lugares que só existem na fatura ou no extrato. Cada escolha vira uma regra (`js/regras-categoria.js`), aplicada na leitura, sem mudar o que veio do banco. **Importar** aceita OFX e CSV de qualquer banco (`js/extratos.js`).
+
+O botão Perguntar à IA envia só somas para a Edge Function `perguntar` (`supabase/functions/perguntar`), que usa o mesmo segredo `ANTHROPIC_API_KEY` da leitura de notas.
+
 Protestos, negativações e o que se deve a alguém ficam em **Dívidas** (`banco/016-dividas.sql`, `js/tela-dividas.js`), por pessoa e fora da soma dos gastos. Uma dívida pode apontar para a conta já lançada em Gastos: as duas contam uma vez, e pagar a conta quita a dívida. As contas em atraso aparecem na mesma tela.
 Depois de 3 meses de atraso com uma empresa, a dívida mostra como negociar (`banco/017-negociar-dividas.sql`, `js/negociar.js`). O canal oficial de cada credor fica no banco, nunca no código. Cada proposta fica registrada, e o acordo fechado passa a valer no total no lugar do valor antigo.
 
@@ -42,8 +48,8 @@ Cores e logo seguem a identidade visual do Fynance; os tons ficam no começo de 
 A revisão usou como guia [impeccable](https://github.com/pbakaus/impeccable), [unslop](https://github.com/heydamir/unslop) (Damir Sokolovsky, CC BY 4.0), [hallmark](https://github.com/Nutlope/hallmark) e [ui-ux-pro-max](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill). Fonte Figtree (OFL) e ícones Lucide (ISC), servidos pelo próprio site.
 
 ## Testes
-- `node --test tests/regras.test.mjs tests/metricas.test.mjs tests/dryver.test.mjs tests/notas.test.mjs`
-- `node tests/tela.test.mjs` (precisa do Playwright)
+- `node --test tests/regras.test.mjs tests/metricas.test.mjs tests/dryver.test.mjs tests/notas.test.mjs tests/painel.test.mjs`
+- `node tests/tela.test.mjs` e `node tests/tela-painel.test.mjs` (precisam do Playwright)
 - `psql -f tests/banco.sql` em um Postgres 16 vazio e descartável
 
 Inspirado no [broke](https://github.com/nextwork-projects/broke), da NextWork.

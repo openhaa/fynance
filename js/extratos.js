@@ -1,0 +1,62 @@
+// Extrato e fatura de qualquer banco, em OFX ou CSV. Regras puras, testadas em tests/painel.test.mjs.
+import { classificar, lerCSV, numero, semAcento } from './regras.js';
+
+const data = (t) => {
+  const s = String(t || '').trim(); let m = s.match(/^(\d{4})-?(\d{2})-?(\d{2})/); if (m) return valida(`${m[1]}-${m[2]}-${m[3]}`);
+  m = s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})\b/); return m ? valida(`${m[3].length === 2 ? `20${m[3]}` : m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`) : null;
+};
+const valida = (iso) => { const d = new Date(`${iso}T00:00:00Z`); return !Number.isNaN(+d) && d.toISOString().startsWith(iso) ? iso : null; };
+const linha = (origem, id, dia, descricao, valor, titular) => {
+  const d = semAcento(descricao), paga = valor < 0 && /\bpa?ga?(to|amento)?\.? (d[ae] )?(fatura|cartao)/.test(d);
+  const [tipo, motivo] = origem === 'fatura' && valor > 0 ? ['ignorar', 'Pagamento ou estorno'] : paga ? ['ignorar', 'Pagamento de fatura'] : classificar(descricao, valor, titular);
+  return { origem, id_externo: id, data: dia, descricao, valor: Math.round(Math.abs(valor) * 100) / 100, tipo, motivo };
+};
+const limpar = (t) => t.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+// Lê o arquivo na codificação certa: muitos bancos ainda usam Windows-1252.
+export function decodificar(bytes) { try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { return new TextDecoder('windows-1252').decode(bytes); } }
+
+export function lerOFX(texto, titular = '') {
+  if (!/<OFX>/i.test(texto)) throw new Error('Este arquivo não é um OFX.');
+  const origem = /<CREDITCARDMSGSRSV1>|<CCSTMTRS>/i.test(texto) ? 'fatura' : 'extrato', conta = campoOFX(texto, 'ACCTID') || '', vistos = {}, saida = [];
+  for (const bloco of texto.split(/<STMTTRN>/i).slice(1)) {
+    const b = bloco.split(/<\/STMTTRN>|<\/BANKTRANLIST>/i)[0], bruto = campoOFX(b, 'TRNAMT') || '', valor = numero(bruto.replace(/^\+/, '')), dia = data(campoOFX(b, 'DTPOSTED')), nome = campoOFX(b, 'NAME'), memo = campoOFX(b, 'MEMO');
+    const descricao = [nome, memo && memo !== nome ? memo : null].filter(Boolean).join(' - ') || 'Sem descrição'; if (valor === null || !dia) throw new Error(`Lançamento que não entendi: ${descricao.slice(0, 80)}`);
+    if (!valor) continue;
+    // O número da conta não é gravado: só um resumo dele, para contas diferentes não se misturarem.
+    const id = `ofx|${resumir(conta)}|${campoOFX(b, 'FITID') || `${dia}|${descricao}`}|${dia}|${valor}`; vistos[id] = (vistos[id] || 0) + 1;
+    saida.push(linha(origem, `${id}|${vistos[id]}`, dia, descricao, valor, titular));
+  }
+  if (!saida.length) throw new Error('O OFX não tem lançamentos.');
+  return saida;
+}
+const campoOFX = (b, nome) => { const m = b.match(new RegExp(`<${nome}>([^<\\r\\n]*)`, 'i')); return m ? limpar(m[1]) || null : null; };
+const resumir = (t) => { let h = 5381; for (const c of t) h = ((h * 33) ^ c.charCodeAt(0)) >>> 0; return h.toString(36); };
+
+const achar = (nomes, res) => { for (const re of res) { const i = nomes.findIndex((n) => re.test(n)); if (i >= 0) return i; } return -1; };
+// CSV com data, descrição e valor, ou com entrada e saída em colunas separadas. Linhas antes do cabeçalho são puladas.
+export function lerCSVBanco(texto, titular = '', fatura = false) {
+  const limpo = texto.replace(/^\uFEFF/, ''), todasLinhas = limpo.split(/\r?\n/), ini = todasLinhas.findIndex((l) => { const s = semAcento(l); return /\bdat[ae]\b/.test(s) && /[;,\t]/.test(l) && /valor|amount|credito|debito|entrada|saida/.test(s); });
+  if (ini < 0) throw new Error('Não achei as colunas de data e valor neste CSV.');
+  const [cab, ...linhas] = lerCSV(todasLinhas.slice(ini).join('\n').replace(/\t/g, ';')), nomes = cab.map(semAcento);
+  const d = achar(nomes, [/^data( d[aeo] )?(lancamento|compra|movimento|transacao)?/, /\bdat[ae]\b/]), v = achar(nomes, [/^valor( \(?r\$\)?)?$/, /^amount$/, /^valor/]), cre = achar(nomes, [/credito|entrada/]), deb = achar(nomes, [/debito|saida/]);
+  const ds = nomes.map((n, i) => (/descri|historico|lancamento|title|estabelecimento|detalhe|memo/.test(n) && i !== d ? i : -1)).filter((i) => i >= 0), vistos = {}, saida = [];
+  if (d < 0 || !ds.length || (v < 0 && (cre < 0 || deb < 0))) throw new Error('Não achei as colunas de data, descrição e valor neste CSV.');
+  for (const l of linhas) {
+    const dia = data(l[d]), descricao = ds.map((i) => l[i]).filter(Boolean).join(' - ').replace(/\s+/g, ' '); if (!dia || !descricao || /^saldo\b/.test(semAcento(descricao))) continue;
+    let valor = v >= 0 && l[v] ? numero(l[v].replace(/^\+/, '')) : (numero(l[cre] || '0') || 0) - Math.abs(numero(l[deb] || '0') || 0);
+    if (valor === null) throw new Error(`Linha que não entendi: ${l.join(', ').slice(0, 80)}`); if (!valor) continue;
+    // Na fatura, compra vem positiva e pagamento vem negativo.
+    if (fatura) valor = -valor;
+    const id = `csv|${dia}|${descricao}|${valor}`.slice(0, 300); vistos[id] = (vistos[id] || 0) + 1; saida.push(linha(fatura ? 'fatura' : 'extrato', `${id}|${vistos[id]}`, dia, descricao, valor, titular));
+  }
+  if (!saida.length) throw new Error('O CSV não tem lançamentos com data e valor.');
+  return saida;
+}
+
+// O mesmo lançamento pode já ter entrado por outro tipo de arquivo, com outro identificador. Conta os iguais e tira só essa quantidade.
+const formato = (id) => /^(ofx|csv)\|/.exec(id)?.[1] || 'outro';
+export function semRepetidos(novas, existentes) {
+  const chave = (t) => `${t.origem}|${t.data}|${Number(t.valor).toFixed(2)}|${t.pagador || ''}|${t.instituicao || ''}`, tem = new Map();
+  for (const t of existentes) { const k = chave(t), l = tem.get(k) || []; l.push(formato(t.id_externo)); tem.set(k, l); }
+  return novas.filter((t) => { const l = tem.get(chave(t)), i = l ? l.findIndex((f) => f !== formato(t.id_externo)) : -1; if (i < 0) return true; l.splice(i, 1); return false; });
+}

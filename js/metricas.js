@@ -80,7 +80,7 @@ export function metricas(todas, movs, { ini, fim, hoje, contas = false, nomes = 
     l.dias.add(data); l.total += valor;
   };
   for (const c of linhas) visita(c.local, c.data, c.total);
-  for (const m of movs) if (!m.detalhado && m.natureza === 'gasto' && !m.conferir && m.categoria === 'Sem detalhe' && dentro(m)) { const n = nomeLocal(m.local); visita(nomes[semAcento(n)] || n, m.data, Number(m.valor)); }
+  for (const m of movs) if (!m.detalhado && m.natureza === 'gasto' && !m.conferir && (m.categoria === 'Sem detalhe' || m.regra) && dentro(m)) { const n = nomeLocal(m.local); visita(nomes[semAcento(n)] || n, m.data, Number(m.valor)); }
   const locais = Object.values(porLocal).map((l) => ({ nome: l.nome, vezes: l.dias.size, total: l.total })).sort((a, b) => b.vezes - a.vezes || b.total - a.total).slice(0, 10);
   return { caros, comprados, locais, itens: itens.length };
 }
