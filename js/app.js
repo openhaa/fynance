@@ -281,7 +281,7 @@ function editar(tabela, l = null) {
     if (!e) { oficial.textContent = 'Não encontrei este CNPJ. Digite o nome.'; return; }
     empresa = { cnpj, razao_social: e.razao_social, nome_fantasia: e.nome_fantasia }; local.value = e.nome; oficial.textContent = `Razão social: ${e.razao_social}`;
   });
-  abrirJanela(l ? 'Editar' : gasto ? 'Lançar gasto' : 'Lançar ganho', gasto && !l && h('button', { type: 'button', class: 'ler-nota', onclick: lerNota }, icone('foto'), h('span', {}, notaPendente(E.atual.id) ? 'Continuar a nota enviada' : 'Ler nota por foto ou PDF')), f);
+  abrirJanela(l ? 'Editar' : gasto ? 'Lançar gasto' : 'Lançar ganho', gasto && !l && h('button', { type: 'button', class: 'ler-nota', onclick: lerNota }, icone('foto'), h('span', {}, notaPendente(E.atual.id) ? 'Continuar a nota enviada' : 'Ler nota por QR Code ou foto')), f);
 }
 
 function telaConferir() {

@@ -17,12 +17,13 @@ O Dryver manda nesses registros: correções e exclusões de lá chegam na colet
 ## Leitura de notas
 Em **Lançar gasto**, a pessoa envia fotos ou PDFs de notas, contas e recibos. A função `supabase/functions/ler-nota` lê os itens e a pessoa confere antes de salvar (`js/tela-nota.js`, regras em `js/notas.js`).
 Os nomes sugeridos vêm dos itens que ela já lançou, e cada nome corrigido vale para as próximas notas. As imagens não ficam guardadas no Fynance. A função usa o segredo `ANTHROPIC_API_KEY`, criado no painel do Supabase.
+Cupons de São Paulo (NFC-e) também entram pelo QR Code: a câmera lê o código no aparelho e a função `supabase/functions/ler-qr` busca os itens na consulta pública da Fazenda, uma nota por vez. Só os textos que nenhuma nota salva ensinou pedem sugestão de nome.
 PDFs são divididos no navegador com [pdf-lib](https://github.com/Hopding/pdf-lib) (MIT).
 
 ## Compras parceladas
 A compra guarda o número de parcelas (`banco/008-parcelas.sql`) e o site mostra uma parcela em cada mês. Os itens ficam inteiros nas métricas de preço. Cada parcela que chega na fatura é reconhecida e não soma de novo.
 
-A conta a pagar guarda a linha digitável e o Pix copia e cola (`banco/011-codigos-de-pagamento.sql`, `js/pagamento.js`). Os dígitos são conferidos antes de gravar, o QR Code é lido no próprio aparelho (`js/ler-qr.js`), e o site só mostra e copia os códigos: o pagamento é feito no aplicativo do banco. Bibliotecas em `vendor/`: jsQR (Apache 2.0) e qrcode-generator (MIT).
+A conta a pagar guarda a linha digitável e o Pix copia e cola (`banco/011-codigos-de-pagamento.sql`, `js/pagamento.js`). Os dígitos são conferidos antes de gravar, o QR Code é lido no próprio aparelho (`js/ler-qr.js`), e o site só mostra e copia os códigos: o pagamento é feito no aplicativo do banco. Bibliotecas em `vendor/`: jsQR (Apache 2.0), zxing-wasm (MIT, para a câmera) e qrcode-generator (MIT).
 
 ## Interface
 Cores e logo seguem a identidade visual do Fynance; os tons ficam no começo de `styles.css`. Há tema claro e escuro, em `js/tema.js`; sem escolha salva, segue o aparelho. As barras têm a ponta inclinada das barras do logo.

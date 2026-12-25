@@ -18,6 +18,36 @@ export function chaveValida(t) {
   return Number(c[43]) === (d > 9 ? 0 : d) ? c : null;
 }
 
+// O QR Code da NFC-e traz a chave. Só São Paulo (35) e o modelo 65 têm a consulta que a função ler-qr faz.
+export function notaDoQR(texto) {
+  const chave = chaveValida(/(?:^|[?&]p=|chNFe=|CFe)(\d{44})(?!\d)/.exec(String(texto || '').trim())?.[1]);
+  if (!chave) return { aviso: lerPix(texto) ? 'Este é o QR Code do Pix. Procure o da nota fiscal.' : 'Este QR Code não é de nota fiscal.' };
+  if (chave.slice(20, 22) === '59') return { aviso: 'Este é um cupom SAT antigo. Use a foto.' };
+  if (!chave.startsWith('35') || chave.slice(20, 22) !== '65') return { aviso: 'Só consigo buscar cupons de São Paulo. Para esta nota, use a foto.' };
+  return { chave };
+}
+
+// Nomes da pessoa que podem ser o item abreviado: "CERV IMP ZERO" lembra "Cerveja Império Zero 350ml".
+const pedacos = (t) => semAcento(t).split(/[^a-z0-9]+/).filter((p) => p.length > 2);
+const abrevia = (curto, longo) => { if (curto[0] !== longo[0]) return false; let i = 0; for (const c of longo) if (c === curto[i]) i++; return i === curto.length; };
+export function parecidos(texto, nomes, max = 5) {
+  const ps = pedacos(texto); if (!ps.length) return [];
+  return nomes.map((nome) => {
+    const ns = pedacos(nome), iguais = ps.filter((p) => ns.some((n) => (/\d/.test(p + n) ? p === n : abrevia(p, n) || abrevia(n, p))));
+    return { nome, pontos: iguais.some((p) => !/\d/.test(p)) ? iguais.length / Math.max(ps.length, ns.length) : 0 };
+  }).filter((x) => x.pontos >= 0.3).sort((a, b) => b.pontos - a.pontos).slice(0, max).map((x) => x.nome);
+}
+// Textos que nenhuma nota salva ensinou ainda. Só eles precisam de sugestão de nome.
+export function semNome(doc, sabe, gastos) {
+  const nomes = [...new Set(gastos.filter((g) => g.medida !== 'PARCELA' && g.fonte !== 'dryver').map((g) => g.descricao).filter(Boolean))], vistos = new Set();
+  return doc.itens.filter((i) => { const t = semAcento(i.texto); if (sabe.textos.has(t) || vistos.has(t)) return false; vistos.add(t); return true; })
+    .map((i) => ({ texto: i.texto, medida: i.medida, parecidos: parecidos(i.texto, nomes) }));
+}
+export function darNomes(doc, pedidos, itens) {
+  const por = new Map((itens || []).filter((i) => pedidos[i.n]).map((i) => [semAcento(pedidos[i.n].texto), i]));
+  return { ...doc, itens: doc.itens.map((i) => { const s = por.get(semAcento(i.texto)); return s ? { ...i, nome: s.nome, categoria: s.categoria, subcategoria: s.subcategoria } : i; }) };
+}
+
 // O que as notas já salvas ensinam: o nome que a pessoa deu a cada texto e a cada loja (o CNPJ está na chave).
 export function aprender(gastos, empresas = []) {
   const itens = new Map(), textos = new Map(), lojas = new Map(), locais = new Map();
