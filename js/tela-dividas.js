@@ -13,13 +13,14 @@ export function telaDividas(E, { cabecalho, abrirDivida, negociar }) {
   const hoje = hojeISO(), r = resumoDividas(E.dividas, E.gastos, hoje, E.negociacoes), lancar = podeLancar(E.papel);
   const botao = () => lancar && h('button', { class: 'forte', onclick: () => abrirDivida() }, icone('mais'), 'Lançar dívida');
   if (!E.dividas.length && !r.contas.length) return [cabecalho('Dívidas'), h('div', { class: 'vazio' }, h('h2', {}, 'Nenhuma dívida registrada'), h('p', {}, 'Reúna aqui protestos, negativações e o que você deve a alguém. Nada daqui soma nos gastos do mês.'), botao())];
-  const nome = (d) => d.credor || 'Credor não informado';
+  const nome = (d) => d.credor || 'Credor não informado', contas = new Map(E.gastos.map((g) => [g.id, g.descricao]));
+  const proposta = (d) => { const n = !d.acordo && !d.incluida && d.situacao !== 'paga' && E.negociacoes.filter((x) => x.situacao === 'proposta' && (x.divida_id === d.id || x.cobre?.includes(d.id))).sort((a, b) => b.data.localeCompare(a.data))[0]; return n && `proposta de ${reais(Number(n.valor))}${n.cobre?.length ? ` por ${n.cobre.length + 1} dívidas` : ''} em ${dataBR(n.data)}`; };
   const acao = (d) => {
-    const texto = d.situacao === 'paga' ? null : d.situacao === 'contestada' ? 'Por que não negociar' : d.acordo ? 'Ver acordo' : podeNegociar(d, hoje) ? 'Como negociar' : podeEditar(E.papel) && 'Registrar negociação';
+    const texto = d.situacao === 'paga' ? null : d.situacao === 'contestada' ? 'Por que não negociar' : d.acordo || d.incluida ? 'Ver acordo' : podeNegociar(d, hoje) ? 'Como negociar' : podeEditar(E.papel) && 'Registrar negociação';
     return texto && h('button', { type: 'button', class: 'link', 'aria-label': `${texto}: ${nome(d)}`, onclick: () => negociar(d.id) }, texto);
   };
   const linha = (d) => h('li', {}, h('span', { class: 'meio' }, nome(d), d.situacao !== 'aberta' && d.situacao !== 'paga' && h('span', { class: 'etiqueta' }, SITUACOES[d.situacao]), d.somar === false && d.situacao !== 'paga' && h('span', { class: 'etiqueta' }, 'Fora do total'),
-    h('small', {}, [TIPOS[d.tipo], d.cartorio, d.em_nome_de && `em nome de ${d.em_nome_de}`, d.situacao === 'paga' ? d.paga_em && `paga em ${dataBR(d.paga_em)}` : d.vencimento ? `venceu em ${dataBR(d.vencimento)}` : d.registrado_em && `registrada em ${dataBR(d.registrado_em)}`, d.acordo && `acordo ${emParcelas(d.acordo)}, era ${reais(Number(d.valor_original))}`].filter(Boolean).map((t) => h('span', {}, t))), acao(d)),
+    h('small', {}, [contas.get(d.gasto_id), TIPOS[d.tipo], d.cartorio, d.em_nome_de && `em nome de ${d.em_nome_de}`, d.situacao === 'paga' ? d.paga_em && `paga em ${dataBR(d.paga_em)}` : d.vencimento ? `venceu em ${dataBR(d.vencimento)}` : d.registrado_em && `registrada em ${dataBR(d.registrado_em)}`, d.acordo && `acordo ${emParcelas(d.acordo)}, era ${reais(Number(d.valor_original))}`, d.incluida && d.situacao !== 'paga' && `incluída no acordo de ${reais(Number(d.incluida.valor))}, era ${reais(Number(d.valor_original))}`, proposta(d)].filter(Boolean).map((t) => h('span', {}, t))), acao(d)),
     h('span', { class: 'valor' }, reais(Number(d.valor))), podeEditar(E.papel) && botaoIcone('editar', `Editar ${nome(d)}`, () => abrirDivida(E.dividas.find((x) => x.id === d.id))));
   const numeros = (titulo, valor, texto) => h('div', {}, titulo, h('b', {}, valor), h('small', {}, texto));
   return [cabecalho('Dívidas', botao()),

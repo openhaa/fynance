@@ -97,3 +97,9 @@ test('negociação: o acordo troca o valor, e o canal aparece só depois de 3 me
   for (const x of [{ situacao: 'contestada' }, { credor_empresa: false }, { situacao: 'paga' }]) a.equal(podeNegociar({ ...d, ...x }, '2026-03-01'), false);
   a.equal(canalDe([{ credor: 'Itaú' }], ' ITAU ').credor, 'Itaú'); a.equal(canalDe([{ credor: 'Itaú' }], null), null);
 });
+test('acordo que cobre várias dívidas conta uma vez', () => {
+  const d = (id, valor, situacao = 'aberta') => ({ id, pessoa: 'Bia', tipo: 'negativacao', situacao, somar: true, valor }), n = (situacao) => [{ divida_id: 1, cobre: [2], situacao, valor: '250.00', parcelas: 1 }];
+  a.equal(resumoDividas([d(1, '100.00'), d(2, '110.00'), d(3, '5.00')], [], '2026-03-01', n('proposta')).total, 215);
+  const r = resumoDividas([d(1, '100.00'), d(2, '110.00'), d(3, '5.00')], [], '2026-03-01', n('aceita')); a.equal(r.total, 255); a.deepEqual(r.pessoas[0].lista.map((x) => [x.id, x.situacao]), [[1, 'acordo'], [3, 'aberta'], [2, 'acordo']]);
+  const p = resumoDividas([d(1, '100.00', 'paga'), d(2, '110.00')], [], '2026-03-01', n('aceita')); a.equal(p.total, 0); a.equal(p.pagas.length, 2);
+});
