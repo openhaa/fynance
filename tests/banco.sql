@@ -15,6 +15,7 @@ grant usage on schema auth, public to authenticated, anon;
 \i banco/009-contas-e-empresas.sql
 \i banco/010-descontos-do-holerite.sql
 \i banco/011-codigos-de-pagamento.sql
+\i banco/012-notas-do-mesmo-dia.sql
 create function pg_temp.igual(o text, a anyelement, b anyelement) returns void language plpgsql as $$
 begin if a is distinct from b then raise exception 'FALHOU %: % <> %', o, a, b; end if; raise notice 'ok %', o; end $$;
 create function pg_temp.falha(o text, q text) returns void language plpgsql as $$
@@ -165,6 +166,16 @@ select public.cruzar(c) from d;
 select pg_temp.igual('conta quitada bem antes do vencimento', (select string_agg(valor_total::text, ',') from public.gastos where local = 'Telefonia Lua' and a_pagar), '117.62');
 select pg_temp.falha('código de barras incompleto', $$update public.gastos set codigo_barras = '123' where local = 'Telefonia Lua'$$);
 select pg_temp.falha('pix que não é pix', $$update public.gastos set pix = 'https://exemplo.com' where local = 'Telefonia Lua'$$);
+-- Duas notas da mesma loja no mesmo dia: cada cobrança liga à sua nota. Uma cobrança só, com a soma, liga às duas.
+insert into public.gastos (controle_id, data, local, descricao, valor_unitario, categoria, fonte, id_externo) select c, x.d::date, x.l, 'Item', x.v, 'Pets', 'nota', x.k || '|' || x.n || '|ITEM' from d,
+  (values ('2024-11-12', 'Pet Lua', 30.28, 'pa', 1), ('2024-11-12', 'Pet Lua', 12, 'pa', 2), ('2024-11-12', 'Pet Lua', 27.96, 'pb', 1), ('2024-11-12', 'Pet Lua', 20, 'pb', 2),
+    ('2024-11-20', 'Mercado Rio', 31, 'ra', 1), ('2024-11-20', 'Mercado Rio', 44, 'rb', 1),
+    ('2024-11-25', 'Padaria Sul', 61, 'sa', 1), ('2024-11-25', 'Padaria Sul', 52, 'sb', 1)) x(d, l, v, k, n);
+insert into public.transacoes (controle_id, origem, id_externo, data, descricao, valor, tipo) select c, 'fatura', x.id, x.d::date, x.t, x.v, 'gasto' from d,
+  (values ('nd1', '2024-11-12', 'PET LUA', 42.28), ('nd2', '2024-11-12', 'PET LUA', 47.96), ('nd3', '2024-11-20', 'MERCADO RIO', 75), ('nd4', '2024-11-27', 'PADARIA SUL', 61.03), ('nd5', '2024-11-26', 'PADARIA SUL', 54)) x(id, d, t, v);
+select public.cruzar(c) from d;
+select pg_temp.igual('cada nota do dia liga à sua cobrança', (select string_agg(x, ' ' order by x) from (select t.id_externo || '=' || string_agg(split_part(g.id_externo, '|', 1) || split_part(g.id_externo, '|', 2), ',' order by g.id_externo) as x from public.gastos g join public.transacoes t on t.id = g.transacao_id where t.id_externo like 'nd%' group by t.id_externo) y), 'nd1=pa1,pa2 nd2=pb1,pb2 nd3=ra1,rb1 nd4=sa1');
+select pg_temp.igual('valor quase igual ao de uma das notas pede conferência', (select conferir from public.transacoes where id_externo = 'nd5'), true);
 insert into public.gastos (controle_id, data, local, descricao, valor_unitario, categoria, fonte, id_externo) select c, '2024-10-05', 'INSS', 'INSS', 700, 'Imposto', 'desconto', 'desc|1' from d;
 insert into public.ganhos (controle_id, data, local, descricao, valor, categoria, fonte, id_externo) select c, '2024-10-05', 'Empresa', 'Descontos', 700, 'Salário', 'desconto', 'desc|1' from d;
 insert into public.transacoes (controle_id, origem, id_externo, data, descricao, valor, tipo) select c, 'extrato', v.id, '2024-10-05', 'Outra coisa', 700, v.tipo from d, (values ('ho1', 'gasto'), ('ho2', 'ganho')) v(id, tipo);
