@@ -62,6 +62,8 @@ export const gravarEmpresas = (linhas) => ok(sb.from('empresas').upsert(linhas, 
 export const contas = (c) => ok(sb.from('contas').select('*').eq('controle_id', c));
 export const gravarConta = (linha) => ok(sb.from('contas').upsert(linha, { onConflict: 'controle_id,pessoa,instituicao', ignoreDuplicates: true }));
 export const apagarConta = ({ controle_id, pessoa, instituicao }) => umaLinha(sb.from('contas').delete().eq('controle_id', controle_id).eq('pessoa', pessoa).eq('instituicao', instituicao).select('pessoa'));
+export const canais = (c) => ok(sb.from('canais').select('*').eq('controle_id', c));
+export const gravarCanal = (linha) => ok(sb.from('canais').upsert(linha, { onConflict: 'controle_id,credor' }));
 export const pagamentos = (c) => todos('pagamentos', c, '*', {}, 'criado_em');
 export const repasses = (c) => ok(sb.from('repasses').select('*').eq('controle_id', c).eq('aceito', true).order('criado_em', { ascending: false }).limit(1000));
 export const sugerirRepasses = (controle) => rpc('sugerir_repasses', { controle });

@@ -152,6 +152,8 @@ main{padding:8px 16px calc(var(--barra-baixo) + 32px);min-width:0}
 
 /* Dívidas */
 .dividas{margin-top:16px}.dividas h2{display:flex;justify-content:space-between;gap:12px}.dividas h2 span:first-child{overflow-wrap:anywhere;min-width:0}.dividas h2 span:last-child{white-space:nowrap}.dividas .so-icone{border:0;background:none;color:var(--fraco)}
+.dividas .meio .link{min-height:36px;font-size:.9375rem}
+.negociar{display:grid;gap:12px;justify-items:start}.negociar a:not(.botao){color:var(--roxo-texto)}a.botao{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:var(--r-controle);background:var(--roxo);color:var(--branco);font-weight:600;text-decoration:none;overflow-wrap:anywhere}.corpo-janela .alerta{color:var(--alerta)}
 
 /* Conferir, importar, pessoas */
 .explica{color:var(--fraco);max-width:65ch;margin-bottom:20px}

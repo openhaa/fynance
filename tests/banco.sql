@@ -20,6 +20,7 @@ grant usage on schema auth, public to authenticated, anon;
 \i banco/014-dividir-pagamento.sql
 \i banco/015-dinheiro-de-outra-pessoa.sql
 \i banco/016-dividas.sql
+\i banco/017-negociar-dividas.sql
 create function pg_temp.igual(o text, a anyelement, b anyelement) returns void language plpgsql as $$
 begin if a is distinct from b then raise exception 'FALHOU %: % <> %', o, a, b; end if; raise notice 'ok %', o; end $$;
 create function pg_temp.falha(o text, q text) returns void language plpgsql as $$
@@ -271,7 +272,19 @@ select pg_temp.falha('conta de outro controle', $$update public.dividas set gast
 update public.dividas set gasto_id = (select id from public.gastos where controle_id = '10000000-0000-0000-0000-000000000001' limit 1) where id_externo = 'dv1';
 delete from public.gastos where id = (select gasto_id from public.dividas where id_externo = 'dv1');
 select pg_temp.igual('apagar a conta mantém a dívida', (select count(*) from public.dividas where id_externo = 'dv1' and gasto_id is null), 1::bigint);
+-- Negociação: só admin registra, e cada dívida tem no máximo um acordo.
+insert into public.negociacoes (controle_id, divida_id, valor, situacao) select controle_id, id, 60, 'aceita' from public.dividas where id_externo = 'dv1';
+insert into public.canais (controle_id, credor, link, orientacao) values ('10000000-0000-0000-0000-000000000001', 'Loja', 'https://loja.exemplo/', 'Negocie no site.');
+select pg_temp.falha('segundo acordo na mesma dívida', $$insert into public.negociacoes (controle_id, divida_id, valor, situacao) select controle_id, id, 50, 'aceita' from public.dividas where id_externo = 'dv1'$$);
+select pg_temp.falha('negociação de outro controle', $$insert into public.negociacoes (controle_id, divida_id, valor) values ('10000000-0000-0000-0000-000000000001', gen_random_uuid(), 1)$$);
+select pg_temp.falha('dívida com canal sem https', $$insert into public.canais (controle_id, credor, link, orientacao) values ('10000000-0000-0000-0000-000000000001', 'X', 'javascript:alert(1)', 'x')$$);
+select pg_temp.sou(2); select pg_temp.igual('lançador lê negociações', (select count(*) from public.negociacoes), 1::bigint);
+select pg_temp.falha('lançador registra negociação', $$insert into public.negociacoes (controle_id, divida_id, valor) select controle_id, id, 1 from public.dividas where id_externo = 'dv1'$$);
+select pg_temp.falha('lançador muda canal de dívida', $$insert into public.canais (controle_id, credor, orientacao) values ('10000000-0000-0000-0000-000000000001', 'Y', 'x')$$);
+select pg_temp.sou(5); select pg_temp.igual('estranho não vê negociações nem canais', (select count(*) from public.negociacoes) + (select count(*) from public.canais), 0::bigint);
+select pg_temp.sou(1); delete from public.dividas where id_externo = 'dv1'; select pg_temp.igual('apagar a dívida apaga as negociações', (select count(*) from public.negociacoes), 0::bigint);
 reset role; set role anon;
 select pg_temp.falha('anônimo lê dívidas', $$select * from public.dividas$$);
+select pg_temp.falha('anônimo lê negociações', $$select * from public.negociacoes$$);
 select pg_temp.falha('anônimo ler', $$select * from public.gastos$$);
 select pg_temp.falha('anônimo iniciar', $$select public.iniciar()$$);
