@@ -1,5 +1,5 @@
 import test from 'node:test'; import a from 'node:assert/strict';
-import { contasDe, parcelar, mesmasPartes, numero, lerNubank, classificar, lerPacote, resumo, porMes } from '../js/regras.js';
+import { contasDe, parcelar, mesmasPartes, numero, lerNubank, classificar, lerPacote, resumo, porMes, resumoDividas } from '../js/regras.js';
 test('números brasileiros', () => { a.equal(numero('R$ 1.234,56'), 1234.56); a.equal(numero('0,206'), 0.206); a.equal(numero('12.5'), 12.5); a.equal(numero('abc'), null); a.equal(numero(''), null); });
 test('extrato Nubank', () => {
   const r = lerNubank('Data,Valor,Identificador,Descrição\n05/03/2020,-10.50,x1,"Compra, débito"\n05/03/2020,-900.00,x2,Pagamento da fatura - Cartão\n06/03/2020,300.00,x3,Transferência Recebida - Maria Exemplo - 1\n06/03/2020,-44.32,x4,Pagamento de boleto efetuado - Banco\n07/03/2020,44.32,x5,Pagamento de boleto devolvido - Banco\n', 'Maria Exemplo');
@@ -82,4 +82,10 @@ test('compra paga em partes: cada mês leva o que se paga nele', () => {
   const r = parcelar([g('a', 33.33), g('b', 66.67)]), mes = (m) => Math.round(r.filter((x) => x.data.startsWith(m)).reduce((s, x) => s + x.valor_total * 100, 0));
   a.deepEqual([mes('2026-01'), mes('2026-02'), mes('2026-03')], [6000, 2000, 2000]); a.equal(parcelar([{ ...g('a', 100), partes: [partes[0], { ...partes[1], parcelas: 1 }] }]).length, 1);
   a.ok(mesmasPartes(partes, [...partes].reverse())); a.ok(!mesmasPartes(partes, null)); a.ok(mesmasPartes(null, undefined));
+});
+test('dívidas: a conta ligada soma uma vez, e quitar a conta quita a dívida', () => {
+  const g = (id, a_pagar, data, valor_total) => ({ id, a_pagar, data, vencimento: '2026-01-10', valor_total, local: 'Loja', descricao: 'Parcela' }), d = (id, x) => ({ id, pessoa: 'Bia', tipo: 'negativacao', situacao: 'aberta', somar: true, valor: '100.00', ...x });
+  const r = resumoDividas([d(1, { gasto_id: 'a' }), d(2, { tipo: 'protesto', somar: false }), d(3, { gasto_id: 'b' }), d(4, { pessoa: 'Caio', valor: '0.10' }), d(5, { situacao: 'paga' })], [g('a', true, '2026-01-10', 90), g('b', false, '2026-02-01', 100), g('c', true, '2026-01-10', 50.2)], '2026-03-01');
+  a.equal(r.total, 150.3); a.equal(r.fora, 100); a.equal(r.totalContas, 50.2); a.deepEqual(r.pessoas.map((p) => [p.pessoa, p.total, p.lista.length]), [['Bia', 100, 2], ['Caio', 0.1, 1]]);
+  a.deepEqual([r.protestos.n, r.negativacoes.n], [1, 2]); a.deepEqual(r.pagas.map((x) => [x.id, x.paga_em]), [[3, '2026-02-01'], [5, undefined]]);
 });

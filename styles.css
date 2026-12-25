@@ -150,6 +150,9 @@ main{padding:8px 16px calc(var(--barra-baixo) + 32px);min-width:0}
 .dia .so-icone:hover::after{background:var(--toque)}.dia .so-icone:hover{color:var(--texto)}.dia .so-icone:focus-visible{outline:0}.dia .so-icone:focus-visible::after{outline:2px solid var(--verde)}
 .mostrar-mais{width:100%;margin-top:20px}
 
+/* Dívidas */
+.dividas{margin-top:16px}.dividas h2{display:flex;justify-content:space-between;gap:12px}.dividas h2 span:first-child{overflow-wrap:anywhere;min-width:0}.dividas h2 span:last-child{white-space:nowrap}.dividas .so-icone{border:0;background:none;color:var(--fraco)}
+
 /* Conferir, importar, pessoas */
 .explica{color:var(--fraco);max-width:65ch;margin-bottom:20px}
 .conferencias{display:grid;gap:12px}.conferencias li{display:grid;gap:14px}.banco{display:flex;gap:12px;align-items:baseline}

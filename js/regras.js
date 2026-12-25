@@ -220,3 +220,16 @@ export function prazo(data, hoje) {
   const n = diasAte(data, hoje), dias = `${Math.abs(n)} ${Math.abs(n) === 1 ? 'dia' : 'dias'}`;
   return n < 0 ? `Venceu há ${dias}` : n === 0 ? 'Vence hoje' : n === 1 ? 'Vence amanhã' : `Vence em ${dias}`;
 }
+
+// Dívidas em aberto por pessoa. A conta ligada a uma dívida não soma de novo, e a dívida é dada como paga junto com ela.
+export function resumoDividas(dividas, gastos, hoje) {
+  const soma = (ls) => Math.round(ls.reduce((s, l) => s + Number(l.valor ?? l.total), 0) * 100) / 100, porId = new Map(gastos.map((g) => [g.id, g]));
+  const todas = dividas.map((d) => { const g = porId.get(d.gasto_id), quitou = g && !g.a_pagar && d.situacao !== 'paga'; return quitou ? { ...d, situacao: 'paga', paga_em: g.data } : d; });
+  const abertas = todas.filter((d) => d.situacao !== 'paga'), contam = abertas.filter((d) => d.somar !== false), ligadas = new Set(dividas.map((d) => d.gasto_id).filter(Boolean));
+  const contas = atrasos(gastos.filter((g) => !ligadas.has(g.id)), hoje).abertas, pessoas = new Map();
+  for (const d of [...abertas].sort((a, b) => b.valor - a.valor)) pessoas.set(d.pessoa, [...(pessoas.get(d.pessoa) || []), d]);
+  const tipo = (t) => { const ls = abertas.filter((d) => d.tipo === t); return { n: ls.length, total: soma(ls) }; };
+  return { total: soma([...contam, ...contas]), contas, totalContas: soma(contas), protestos: tipo('protesto'), negativacoes: tipo('negativacao'), fora: soma(abertas.filter((d) => d.somar === false)),
+    pessoas: [...pessoas].map(([pessoa, lista]) => ({ pessoa, lista, total: soma(lista.filter((d) => d.somar !== false)) })).sort((a, b) => a.pessoa.localeCompare(b.pessoa, 'pt-BR')),
+    pagas: todas.filter((d) => d.situacao === 'paga').sort((a, b) => (b.paga_em || '').localeCompare(a.paga_em || '')) };
+}
