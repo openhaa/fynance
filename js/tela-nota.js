@@ -132,8 +132,10 @@ export function abrirNota(E, d) {
       return li;
     };
     const cartao = (nota) => {
+      const porMes = h('p', { class: 'fraco por-mes', role: 'status' });
       const fecha = h('div', { class: 'fecha', role: 'status' }), lista = h('ul', { class: 'itens-nota' }), dentro = h('div', { class: 'dentro-nota' });
       const mudou = () => {
+        porMes.textContent = nota.parcelas > 1 ? `${nota.parcelas} parcelas de cerca de ${reais(soma(nota.itens) / nota.parcelas)}, uma por mês` : '';
         const s = soma(nota.itens), dif = nota.total == null || Number.isNaN(s) ? 0 : centavos(s - nota.total);
         fecha.replaceChildren(...(Number.isNaN(s) ? [h('p', { class: 'alerta' }, 'Há um número que não consegui entender.')] : nota.total == null ? [h('p', { class: 'fraco' }, `Soma dos itens: ${reais(s)}. Não consegui ler o total da nota.`)]
           : Math.abs(dif) < 0.015 ? [h('p', { class: 'verde' }, `Os itens fecham com o total da nota: ${reais(nota.total)}`)]
@@ -144,7 +146,8 @@ export function abrirNota(E, d) {
       const usar = h('input', { type: 'checkbox', checked: nota.usar, onchange: (ev) => { nota.usar = ev.target.checked; dentro.hidden = !nota.usar; somar(); } });
       const titulo = h('b', {}, nota.local || 'Nota sem local');
       dentro.append(h('div', { class: 'dupla' }, campo('Local', { value: nota.local, list: 'n-local', oninput: (ev) => { nota.local = ev.target.value; titulo.textContent = nota.local || 'Nota sem local'; } }),
-        campo('Data', { type: 'date', value: nota.data, oninput: (ev) => { nota.data = ev.target.value; } })), lista, fecha);
+        campo('Data', { type: 'date', value: nota.data, oninput: (ev) => { nota.data = ev.target.value; } })),
+        h('div', { class: 'dupla' }, campo('Parcelas (1 = à vista)', { value: String(nota.parcelas), inputmode: 'numeric', oninput: (ev) => { nota.parcelas = /^\d+$/.test(ev.target.value.trim()) ? Number(ev.target.value) : NaN; mudou(); } }), porMes), lista, fecha);
       dentro.hidden = !nota.usar; encher();
       return h('section', { class: 'nota-lida' }, h('label', { class: 'marcar' }, usar, h('span', { class: 'meio' }, titulo, h('small', {}, `${nota.itens.length} ${nota.itens.length === 1 ? 'item' : 'itens'}${nota.pagamento ? ` · ${nota.pagamento}` : ''}`)), h('span', { class: 'valor' }, reais(nota.total ?? soma(nota.itens)))),
         nota.avisos.length ? h('ul', { class: 'avisos-nota' }, nota.avisos.map((a) => h('li', {}, a))) : null, dentro);

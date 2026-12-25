@@ -39,7 +39,7 @@ export function telaResumo(E, { cabecalho, seletorMes, editar, irPara, mudarMes 
       cats.length > 8 && h('button', { class: 'link', onclick: () => { E.todasCategorias = !E.todasCategorias; mudarMes(mes); } }, E.todasCategorias ? 'Mostrar menos' : `Mostrar todas as ${cats.length}`),
       r.genericos > 0 && h('p', { class: 'fraco nota' }, `${reais(r.genericos)} dos gastos ainda vêm só da fatura ou do extrato, sem os itens.`)),
       h('section', { class: 'painel' }, h('h2', {}, 'Últimos lançamentos'), ultimos.length
-        ? h('ul', { class: 'lista' }, ultimos.map((m) => h('li', {}, h('span', { class: 'meio' }, m.descricao, h('small', {}, dataBR(m.data).slice(0, 5), m.detalhado && h('span', {}, m.local))),
+        ? h('ul', { class: 'lista' }, ultimos.map((m) => h('li', {}, h('span', { class: 'meio' }, m.descricao, h('small', {}, dataBR(m.data).slice(0, 5), m.detalhado && h('span', {}, m.parcela ? `${m.local} · parcela ${m.parcela}` : m.local))),
           h('span', { class: `valor${m.natureza === 'ganho' ? ' verde' : ''}` }, `${m.natureza === 'ganho' ? '+ ' : ''}${reais(m.valor)}`))))
         : h('p', { class: 'fraco' }, 'Nada lançado neste mês.'),
       ultimos.length > 0 && h('button', { class: 'link', onclick: () => irPara('gastos') }, 'Ver todos os gastos')))];

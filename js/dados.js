@@ -56,6 +56,7 @@ export async function lerNota(corpo) {
 export const inserir = (t, linha) => ok(sb.from(t).insert(linha));
 async function umaLinha(p) { if (!(await ok(p)).length) throw new Error('Seu acesso não permite esta ação.'); }
 export const alterar = (t, id, linha) => umaLinha(sb.from(t).update(linha).eq('id', id).select('id'));
+export const alterarVarios = (t, ids, linha) => umaLinha(sb.from(t).update(linha).in('id', ids).select('id'));
 export const apagar = (t, id) => umaLinha(sb.from(t).delete().eq('id', id).select('id'));
 
 // Reimportar o mesmo arquivo não duplica: a chave é o identificador de origem.

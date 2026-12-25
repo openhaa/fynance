@@ -121,6 +121,20 @@ export function lerPacote(texto) {
   })]));
 }
 
+// Compra parcelada vira uma linha por mês. A conta acumulada faz as parcelas somarem o total exato, sem sobrar centavos.
+export function parcelar(gastos) {
+  const andamento = {};
+  return gastos.flatMap((g) => {
+    const n = Number(g.parcelas) || 1; if (n < 2) return [g];
+    const compra = `${g.data}|${g.local}|${n}`, antes = andamento[compra] || 0, depois = andamento[compra] = antes + Math.round(Number(g.valor_total) * 100);
+    const ate = (cents, k) => Math.round((cents * k) / n), [ano, mes, dia] = g.data.split('-').map(Number);
+    return Array.from({ length: n }, (_, i) => {
+      const ultimo = new Date(Date.UTC(ano, mes + i, 0)).getUTCDate(), quando = new Date(Date.UTC(ano, mes - 1 + i, Math.min(dia, ultimo)));
+      return { ...g, data: quando.toISOString().slice(0, 10), valor_total: (ate(depois, i + 1) - ate(depois, i) - ate(antes, i + 1) + ate(antes, i)) / 100, parcela: `${i + 1}/${n}` };
+    });
+  });
+}
+
 export function resumo(movs, mes, hoje) {
   const r = { gastos: 0, ganhos: 0, aPagar: 0, genericos: 0, conferir: 0, categorias: {} };
   for (const m of movs) {

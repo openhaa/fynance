@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { chaveValida, aprender, vocabulario, preparar, marcarRepetidas, linhas, conferir, soma, repartir, valorItem, localConhecido } from '../js/notas.js';
+import { chaveValida, aprender, vocabulario, preparar, marcarRepetidas, linhas, conferir, soma, repartir, valorItem, localConhecido, daMesmaNota } from '../js/notas.js';
 
 const montar = (p) => { const s = [...p].reverse().reduce((x, n, i) => x + n * (2 + (i % 8)), 0), d = 11 - (s % 11); return p + (d > 9 ? 0 : d); };
 const CNPJ = '11222333000181', CHAVE = montar(`352612${CNPJ}65001000000123112345678`.padEnd(43, '0'));
@@ -59,4 +59,10 @@ test('reaproveita o local que a pessoa já usa', () => {
   assert.equal(localConhecido('Eletro Sol Comércio de Peças', l), 'Eletrosol');
   assert.equal(localConhecido('Eletrosol de Embalagens', l), 'Eletrosol de Embalagens');
   assert.equal(localConhecido('Uberlândia Doces', l), 'Uberlândia Doces'); assert.equal(localConhecido('CLARO', l), 'Claro'); assert.equal(localConhecido('', l), '');
+});
+test('parcelas lidas vão para todos os itens da nota', () => {
+  const n = preparar(doc({ parcelas: 2, itens: [item(), item()] }), nada, HOJE); assert.deepEqual(linhas(n, 'c').map((x) => x.parcelas), [2, 2]);
+  assert.equal(preparar(doc(), nada, HOJE).parcelas, 1); assert.match(conferir({ ...n, parcelas: NaN }), /parcelas/);
+  const g = [{ fonte: 'nota', id_externo: 'a|1|X' }, { fonte: 'nota', id_externo: 'a|2|Y' }, { fonte: 'nota', id_externo: 'ab|1|X' }];
+  assert.equal(daMesmaNota(g[0], g).length, 2); assert.equal(daMesmaNota({ fonte: 'manual' }, g).length, 1);
 });

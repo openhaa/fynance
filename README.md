@@ -19,6 +19,9 @@ Em **Lançar gasto**, a pessoa envia fotos ou PDFs de notas, contas e recibos. A
 Os nomes sugeridos vêm dos itens que ela já lançou, e cada nome corrigido vale para as próximas notas. As imagens não ficam guardadas no Fynance. A função usa o segredo `ANTHROPIC_API_KEY`, criado no painel do Supabase.
 PDFs são divididos no navegador com [pdf-lib](https://github.com/Hopding/pdf-lib) (MIT).
 
+## Compras parceladas
+A compra guarda o número de parcelas (`banco/008-parcelas.sql`) e o site mostra uma parcela em cada mês. Os itens ficam inteiros nas métricas de preço. Cada parcela que chega na fatura é reconhecida e não soma de novo.
+
 ## Interface
 Cores e logo seguem a identidade visual do Fynance; os tons ficam no começo de `styles.css`. Há tema claro e escuro, em `js/tema.js`; sem escolha salva, segue o aparelho. As barras têm a ponta inclinada das barras do logo.
 A revisão usou como guia [impeccable](https://github.com/pbakaus/impeccable), [unslop](https://github.com/heydamir/unslop) (Damir Sokolovsky, CC BY 4.0), [hallmark](https://github.com/Nutlope/hallmark) e [ui-ux-pro-max](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill). Fonte Figtree (OFL) e ícones Lucide (ISC), servidos pelo próprio site.

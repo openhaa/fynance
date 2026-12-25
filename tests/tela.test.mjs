@@ -19,13 +19,13 @@ window.supabase={createClient(url){ if(url.includes('kjigtzybkiuretdvjzfr'))retu
  transacoes:[{id:'t1',controle_id:c,origem:'fatura',data:d(1),descricao:'PADARIA',valor:8,tipo:'gasto',conferir:true}]};
  window.T=T; window.R=[];
  const mov=()=>[...T.gastos.map(g=>({...g,natureza:'gasto',valor:g.valor_total,detalhado:true,conferir:false})),...T.ganhos.map(g=>({...g,natureza:'ganho',detalhado:true})),...T.transacoes.filter(t=>t.tipo!=='ignorar'&&!T.gastos.some(g=>g.transacao_id===t.id)).map(t=>({...t,natureza:t.tipo,local:t.descricao,categoria:'Sem detalhe',detalhado:false}))];
- const q=(t)=>{let f=[],op=null,v=null,r=null;const o={select(){return o},order(){return o},eq(a,b){f.push(x=>x[a]===b);return o},range(a,b){r=[a,b];return o},
+ const q=(t)=>{let f=[],op=null,v=null,r=null;const o={select(){return o},order(){return o},eq(a,b){f.push(x=>x[a]===b);return o},in(a,b){f.push(x=>b.includes(x[a]));return o},range(a,b){r=[a,b];return o},
   insert(x){op='i';v=x;return o},update(x){op='u';v=x;return o},delete(){op='d';return o},upsert(x){op='i';v=x;return o},
   then(res){let b=t==='movimentos'?mov():T[t]; if(op==='i'){const l=[].concat(v).map(x=>({id:'n'+(++n),...x,valor_total:x.valor_total??(x.quantidade*x.valor_unitario-(x.desconto_total||0))}));T[t].push(...l);return res({data:l,error:null})}
    let s=b.filter(x=>f.every(g=>g(x))); if(op==='u')s.forEach(x=>Object.assign(x,v)); if(op==='d')T[t]=b.filter(x=>!s.includes(x)); if(r)s=s.slice(r[0],r[1]+1); res({data:s,error:null})}};return o};
  const it=(texto,nome,quantidade,medida,valor_unitario,valor,desconto=0)=>({texto,nome,quantidade,medida,valor_unitario,valor,desconto,categoria:'Mercearia',subcategoria:null});
  const NOTA={tipo:'compra',local:'Mercado',cnpj:null,data:d(2),vencimento:null,total:31.03,desconto_geral:0,pagamento:'Crédito',parcelas:null,pago:true,chave:null,alerta:null,itens:[it('ARROZ 5KG <i>','Arroz <b>5kg</b>',1,'UN',24.9,24.9,1.9),it('QJO MUSS KG','Queijo Mussarela',0.206,'KG',39,8.03)]};
- window.LER=[()=>({documentos:[NOTA,{...NOTA,tipo:'orcamento',local:'Elétrica',total:12,itens:[it('FIO','Fio',2,'METROS',6,12)]}]}),()=>({erro:'Muitas leituras seguidas.'}),()=>({documentos:[{...NOTA,local:'Padaria',total:9,itens:[it('PAO','Pão',1,'UN',10,10)]}]})];
+ window.LER=[()=>({documentos:[NOTA,{...NOTA,tipo:'orcamento',local:'Elétrica',total:12,itens:[it('FIO','Fio',2,'METROS',6,12)]}]}),()=>({erro:'Muitas leituras seguidas.'}),()=>({documentos:[{...NOTA,local:'Padaria',parcelas:2,total:9,itens:[it('PAO','Pão',1,'UN',10,10)]}]})];
  const functions={invoke:async(nome,{body})=>{R.push([nome,body]);await new Promise(r=>setTimeout(r,window.ESPERA||0));const x=LER.shift()();return x.erro?{data:null,error:{message:'non-2xx',context:{json:async()=>x}}}:{data:x,error:null}}};
  return {from:q,functions,rpc:async(nome,a)=>{R.push([nome,a]); if(nome==='coletar_dryver'){await new Promise(r=>setTimeout(r,window.ESPERA||0)); if(window.FALHA)return {data:null,error:{message:window.FALHA}}; const antes=T.ganhos.length+T.gastos.length, em=new Date().toISOString(); for(const [t,k] of [['ganhos','valor'],['gastos','valor_total']])for(const l of a.dados[t])if(!T[t].some(x=>x.id_externo===l.id_externo))T[t].push({id:'d'+l.id_externo,controle_id:c,fonte:'dryver',criado_em:em,...l,[k]:l.valor??l.quantidade*l.valor_unitario}); const novo=T.ganhos.length+T.gastos.length>antes; return {data:{ganhos:novo?1:0,gastos:novo?1:0,atualizados:0,removidos:0},error:null}} return {data:nome==='iniciar'?{pode_criar:true,gestor:${papel === 'dono'}}:nome==='criar_convite'?'a'.repeat(64):nome==='cruzar'?0:null,error:null}},
  auth:{getSession:async()=>({data:{session:logado?{user:u}:null}}),signInWithPassword:async({password})=>password==='certa'?(logado=true,{data:{},error:null}):{data:null,error:{message:'Invalid login credentials'}},signOut:async()=>({}),onAuthStateChange(){}}}}};`;
@@ -101,6 +101,12 @@ try {
   const salvas = await p.evaluate(() => T.gastos.filter((g) => g.fonte === 'nota'));
   assert.deepEqual(salvas.map((g) => [g.descricao, g.categoria, g.desconto_total]), [['Arroz <b>5kg</b>', 'Mercearia', 1.9], ['Queijo Mussarela', 'Mercearia', 0], ['Pão', 'Alimentação', 1]]);
   assert.equal(await p.evaluate(() => R.at(-1)[0]), 'cruzar');
+  // Parcelas: metade em cada mês, e dá para voltar a ser à vista.
+  assert.deepEqual(salvas.map((g) => g.parcelas), [1, 1, 2]); await p.locator('.dia').getByText('Padaria · parcela 1/2').waitFor(); if (pasta) await p.screenshot({ path: `${pasta}/parcela.png` });
+  await p.getByRole('button', { name: 'Próximo mês' }).click(); await p.getByText('Padaria · parcela 2/2').waitFor(); assert.match(await p.locator('.soma').textContent(), /1 lançamento.*4,50/);
+  await p.getByRole('button', { name: 'Editar Pão' }).click(); assert.equal(await p.getByLabel(/^Parcelas/).inputValue(), '2'); if (pasta) await p.screenshot({ path: `${pasta}/parcela-editar.png` });
+  await p.getByLabel(/^Parcelas/).fill('1'); await p.getByRole('button', { name: 'Salvar' }).click(); await p.getByText(/Nenhum gasto em/).waitFor();
+  await p.getByRole('button', { name: 'Mês anterior' }).click();
   await p.evaluate(() => { T.gastos = T.gastos.filter((g) => g.fonte !== 'nota'); });
   // Foto: reduzida no aparelho antes de enviar.
   await p.evaluate(() => { LER.push(() => ({ documentos: [] })); }); await p.getByRole('button', { name: 'Lançar gasto' }).first().click(); await p.getByRole('button', { name: 'Ler nota por foto ou PDF' }).click();
