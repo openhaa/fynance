@@ -17,6 +17,7 @@ grant usage on schema auth, public to authenticated, anon;
 \i banco/011-codigos-de-pagamento.sql
 \i banco/012-notas-do-mesmo-dia.sql
 \i banco/013-quem-pagou.sql
+\i banco/014-dividir-pagamento.sql
 create function pg_temp.igual(o text, a anyelement, b anyelement) returns void language plpgsql as $$
 begin if a is distinct from b then raise exception 'FALHOU %: % <> %', o, a, b; end if; raise notice 'ok %', o; end $$;
 create function pg_temp.falha(o text, q text) returns void language plpgsql as $$
@@ -193,6 +194,36 @@ select pg_temp.igual('gasto ligado herda a conta', (select pagador || '/' || ins
 update public.gastos set pagador = 'Bia' where local = 'Loja Quatro'; select public.cruzar(c) from d;
 select pg_temp.igual('mudar quem pagou desfaz a ligação', pg_temp.quem(), 'qp2');
 select pg_temp.falha('pagador em branco', $$update public.gastos set pagador = ' ' where local = 'Loja Um'$$);
+-- Pagamento dividido: cada parte liga à sua cobrança; dinheiro e vale não procuram; parcelas de uma parte não somam de novo.
+insert into public.gastos (controle_id, data, local, descricao, valor_unitario, categoria) select c, x.d::date, x.l, x.i, x.v, 'Casa' from d,
+  (values ('2025-03-10', 'Posto Ipe', 'Etanol', 100), ('2025-03-12', 'Loja Ipe', 'Mesa', 250.5), ('2025-03-12', 'Loja Ipe', 'Cadeira', 49.5), ('2025-03-15', 'Moveis Ipe', 'Sofa', 400)) x(d, l, i, v);
+insert into public.transacoes (controle_id, origem, id_externo, data, descricao, valor, tipo, pagador, instituicao) select c, x.o, x.id, x.d::date, x.t, x.v, 'gasto', 'Caio', x.b from d,
+  (values ('fatura', 'dv1', '2025-03-10', 'POSTO IPE', 60, 'Nubank'), ('extrato', 'dv0', '2025-03-10', 'Pix - Outra', 40, 'Nubank'), ('fatura', 'dv2', '2025-03-12', 'LOJA IPE', 150, 'Nubank'), ('fatura', 'dv3', '2025-03-12', 'LOJA IPE', 150, 'Itaú'),
+    ('extrato', 'dv4', '2025-03-15', 'Pix - MOVEIS IPE', 100, 'Nubank'), ('fatura', 'dv5', '2025-03-15', 'MOVEIS IPE 1/3', 100, 'Nubank'), ('fatura', 'dv6', '2025-04-14', 'MOVEIS IPE 2/3', 100, 'Nubank')) x(o, id, d, t, v, b);
+create function pg_temp.dividir(l text, p jsonb) returns void language sql as $$ select public.dividir((select c from d), (select array_agg(id) from public.gastos where local = l), p) $$;
+create function pg_temp.partes() returns text language sql as $$ select string_agg(t.id_externo, ',' order by t.id_externo) from public.pagamentos p join public.transacoes t on t.id = p.transacao_id $$;
+select pg_temp.falha('partes que não fecham', $$select pg_temp.dividir('Posto Ipe', '[{"forma":"Dinheiro","valor":40},{"forma":"Pix","valor":50}]')$$);
+select pg_temp.falha('uma parte só', $$select pg_temp.dividir('Posto Ipe', '[{"forma":"Pix","valor":100}]')$$);
+select pg_temp.falha('parte negativa', $$select pg_temp.dividir('Posto Ipe', '[{"forma":"Pix","valor":-10},{"forma":"Pix","valor":110}]')$$);
+select pg_temp.dividir('Posto Ipe', '[{"forma":"Dinheiro","valor":40,"pagador":"Caio"},{"forma":"Crédito","valor":60,"pagador":"Caio","instituicao":"Nubank"}]');
+select pg_temp.dividir('Loja Ipe', '[{"forma":"Crédito","valor":150,"instituicao":"Itaú"},{"forma":"Crédito","valor":150,"instituicao":"Nubank"}]');
+select pg_temp.dividir('Moveis Ipe', '[{"forma":"Pix","valor":100},{"forma":"Crédito","valor":300,"parcelas":3}]');
+select public.cruzar(c) from d; select pg_temp.igual('cada parte liga à sua cobrança', pg_temp.partes(), 'dv1,dv2,dv3,dv4');
+select pg_temp.igual('dois cartões ligam cada um ao seu banco', (select bool_and(p.instituicao = t.instituicao) from public.pagamentos p join public.transacoes t on t.id = p.transacao_id where p.instituicao is not null), true);
+select pg_temp.igual('parcelas de uma parte não somam de novo', (select string_agg(id_externo, ',' order by id_externo) from public.transacoes where id_externo like 'dv%' and tipo = 'ignorar'), 'dv5,dv6');
+select pg_temp.igual('compra dividida conta uma vez', (select sum(valor) from public.movimentos where local ilike '%ipe%'), 800.00);
+select public.cruzar(c) from d; select pg_temp.igual('cruzar de novo mantém as partes', pg_temp.partes(), 'dv1,dv2,dv3,dv4');
+select pg_temp.dividir('Posto Ipe', '[]'); select pg_temp.igual('desfazer a divisão devolve a cobrança', (select count(*) from public.movimentos where local = 'POSTO IPE'), 1::bigint);
+delete from public.gastos where local = 'Loja Ipe'; select pg_temp.igual('apagar a compra leva as partes', (select count(*) from public.pagamentos), 2::bigint);
+select pg_temp.falha('gravar parte direto', $$insert into public.pagamentos (controle_id, compra, forma, valor) select c, gen_random_uuid(), 'Pix', 1 from d$$);
+select pg_temp.falha('mudar valor de uma parte direto', $$update public.pagamentos set valor = 1$$);
+select pg_temp.sou(5); select pg_temp.igual('estranho não vê partes', (select count(*) from public.pagamentos), 0::bigint);
+select pg_temp.falha('estranho divide', $$select public.dividir('10000000-0000-0000-0000-000000000001', array[gen_random_uuid()], '[]')$$);
+select pg_temp.sou(2); select pg_temp.falha('lançador divide compra de outra pessoa', $$select pg_temp.dividir('Posto Ipe', '[{"forma":"Dinheiro","valor":40},{"forma":"Pix","valor":60}]')$$);
+insert into public.gastos (controle_id, data, local, descricao, valor_unitario, categoria) values ('10000000-0000-0000-0000-000000000001', '2025-03-20', 'Bar Ipe', 'Suco', 30, 'Lazer');
+select public.dividir('10000000-0000-0000-0000-000000000001', (select array_agg(id) from public.gastos where local = 'Bar Ipe'), '[{"forma":"Dinheiro","valor":10},{"forma":"Vale","valor":20}]');
+select pg_temp.igual('lançador divide o que lançou', (select pagamento from public.gastos where local = 'Bar Ipe'), 'Dinheiro + Vale');
+select pg_temp.sou(1);
 insert into public.contas select c, 'Bia', 'Nubank' from d;
 select pg_temp.sou(5); select pg_temp.igual('estranho não vê contas', (select count(*) from public.contas), 0::bigint);
 select pg_temp.falha('estranho grava conta', $$insert into public.contas values ('10000000-0000-0000-0000-000000000001', 'X', 'Y')$$);
