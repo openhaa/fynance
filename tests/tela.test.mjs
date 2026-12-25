@@ -17,7 +17,7 @@ window.supabase={createClient(url){ if(url.includes('kjigtzybkiuretdvjzfr'))retu
  gastos:[{id:'g1',controle_id:c,data:d(1),local:'Mercado',descricao:'Arroz <b>5kg</b>',quantidade:2,medida:'UN',valor_unitario:10,desconto_total:0,valor_total:20,tipo_custo:'Variável',categoria:'Alimentação',subcategoria:'Básico'},{id:'g2',controle_id:c,data:d(1),local:'Padaria',descricao:'Pão',quantidade:1,medida:'UN',valor_unitario:8,desconto_total:0,valor_total:8,tipo_custo:'Variável',categoria:'Alimentação'}],
  ganhos:[{id:'h1',controle_id:c,data:d(1),local:'Empresa',descricao:'Salário',categoria:'Salário',tipo_ganho:'Fixo',valor:100}],
  transacoes:[{id:'t1',controle_id:c,origem:'fatura',data:d(1),descricao:'PADARIA',valor:8,tipo:'gasto',conferir:true}]};
- window.T=T; window.R=[];
+ T.empresas=[]; window.T=T; window.R=[];
  const mov=()=>[...T.gastos.map(g=>({...g,natureza:'gasto',valor:g.valor_total,detalhado:true,conferir:false})),...T.ganhos.map(g=>({...g,natureza:'ganho',detalhado:true})),...T.transacoes.filter(t=>t.tipo!=='ignorar'&&!T.gastos.some(g=>g.transacao_id===t.id)).map(t=>({...t,natureza:t.tipo,local:t.descricao,categoria:'Sem detalhe',detalhado:false}))];
  const q=(t)=>{let f=[],op=null,v=null,r=null;const o={select(){return o},order(){return o},eq(a,b){f.push(x=>x[a]===b);return o},in(a,b){f.push(x=>b.includes(x[a]));return o},range(a,b){r=[a,b];return o},
   insert(x){op='i';v=x;return o},update(x){op='u';v=x;return o},delete(){op='d';return o},upsert(x){op='i';v=x;return o},
@@ -34,6 +34,7 @@ async function abrir(papel, w) {
   const pg = await nav.newPage({ viewport: { width: w, height: 800 } }); const erros = [];
   pg.on('pageerror', (e) => erros.push(e.message)); pg.on('console', (m) => m.type() === 'error' && erros.push(m.text()));
   await pg.route('**/vendor/supabase.js*', (r) => r.fulfill({ contentType: 'text/javascript', body: falso(papel) }));
+  await pg.route('https://brasilapi.com.br/**', (r) => r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ razao_social: 'DETRAN EXEMPLO S/A', nome_fantasia: 'DETRAN' }) }));
   await pg.goto(url); await pg.getByLabel('E-mail').fill('pessoa@exemplo.com');
   await pg.getByLabel('Senha').fill('errada'); await pg.getByRole('button', { name: 'Entrar' }).click(); await pg.getByText('E-mail ou senha incorretos.').waitFor();
   await pg.getByLabel('Senha').fill('certa'); await pg.getByRole('button', { name: 'Entrar' }).click(); await pg.getByRole('button', { name: 'Resumo' }).waitFor();
@@ -50,8 +51,11 @@ try {
   await p.getByText('sem os itens').waitFor(); if (pasta) await p.screenshot({ path: `${pasta}/resumo.png` });
   await aba(p, 'Gastos'); await p.getByText('Arroz <b>5kg</b>').waitFor(); if (pasta) await p.screenshot({ path: `${pasta}/gastos.png` });
   await p.getByRole('button', { name: 'Lançar gasto' }).click();
-  await p.getByLabel('Local').fill('Feira'); await p.getByLabel('Item').fill('Pão'); await p.getByLabel('Item').blur();
+  await p.getByLabel('Local ou CNPJ').fill('Feira'); await p.getByLabel('Item').fill('Pão'); await p.getByLabel('Item').blur();
   assert.equal(await p.getByLabel('Categoria', { exact: true }).inputValue(), 'Alimentação');
+  // As subcategorias seguem a categoria, e dá para criar outra.
+  await p.getByLabel('Categoria', { exact: true }).selectOption('Transporte'); const subs = await p.getByLabel('Subcategoria').locator('option').allTextContents(); assert.ok(subs.includes('Multa') && !subs.includes('Frutas'));
+  await p.getByLabel('Subcategoria').selectOption('+'); await p.getByLabel('Subcategoria').fill('Balsa'); assert.equal(await p.getByLabel('Subcategoria').inputValue(), 'Balsa'); await p.getByLabel('Categoria', { exact: true }).selectOption('Alimentação'); assert.equal(await p.getByLabel('Subcategoria').inputValue(), '');
   await p.getByLabel('Quantidade').fill('0,5'); await p.getByLabel('Valor unitário').fill('12,40'); await p.getByText('Total: R$ 6,20').waitFor();
   if (pasta) await p.screenshot({ path: `${pasta}/lancar.png` });
   await p.getByRole('button', { name: 'Salvar' }).click(); await p.getByText('3 lançamentos').or(p.getByText('4 lançamentos')).waitFor();
@@ -112,6 +116,22 @@ try {
   await p.evaluate(() => { LER.push(() => ({ documentos: [] })); }); await p.getByRole('button', { name: 'Lançar gasto' }).first().click(); await p.getByRole('button', { name: 'Ler nota por foto ou PDF' }).click();
   await p.getByLabel(/Tirar foto/).setInputFiles(new URL('../assets/icone-512.png', import.meta.url).pathname); await p.getByText('Não encontrei nenhuma nota').waitFor();
   assert.equal(await p.evaluate(() => R.at(-1)[1].partes[0].tipo), 'image/jpeg'); await p.getByRole('button', { name: 'Fechar' }).click();
+  // Multa: fica pendente com o nome oficial, aparece no Resumo, e o comprovante quita.
+  const ler = async (docs) => { await p.evaluate((x) => { LER.push(() => ({ documentos: x })); }, docs); await aba(p, 'Gastos'); await p.getByRole('button', { name: 'Lançar gasto' }).first().click(); await p.getByRole('button', { name: 'Ler nota por foto ou PDF' }).click(); await p.getByLabel(/Tirar foto/).setInputFiles(new URL('../assets/icone-512.png', import.meta.url).pathname); await p.getByText('Conferir notas').waitFor(); };
+  const daqui = (n) => { const d = new Date(Date.now() + n * 864e5); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
+  const multa = { tipo: 'conta', local: 'Depto', cnpj: '11222333000181', data: daqui(-9), vencimento: daqui(3), total: 130.16, desconto_geral: 0, pagamento: null, parcelas: null, pago: false, chave: null, alerta: null, itens: [{ texto: 'MULTA', nome: 'Multa: velocidade', quantidade: 1, medida: 'UN', valor_unitario: 130.16, valor: 130.16, desconto: 0, categoria: 'Transporte', subcategoria: 'Multa' }] };
+  await ler([multa]); assert.equal(await p.getByLabel('Situação').inputValue(), 'pagar'); assert.equal(await p.getByLabel('Local', { exact: true }).inputValue(), 'Detran'); await p.getByText('Detran Exemplo, CNPJ 11.222.333/0001-81').waitFor();
+  if (pasta) for (const t of ['claro', 'escuro']) { await p.evaluate((x) => TEMA.definir(x), t); await p.waitForTimeout(250); await p.screenshot({ path: `${pasta}/multa-${t}.png` }); }
+  await p.getByRole('button', { name: 'Salvar' }).click(); await p.waitForFunction(() => T.empresas.length === 1 && T.gastos.some((g) => g.a_pagar));
+  await aba(p, 'Resumo'); await p.getByText('Vence em 3 dias').waitFor();
+  if (pasta) for (const t of ['claro', 'escuro']) for (const w of [390, 1200]) { await p.evaluate((x) => TEMA.definir(x), t); await p.setViewportSize({ width: w, height: 1000 }); await p.waitForTimeout(250); await p.screenshot({ path: `${pasta}/contas-${t}-${w}.png` }); }
+  await p.evaluate(() => TEMA.definir('auto')); await p.setViewportSize({ width: 390, height: 800 });
+  await p.getByRole('button', { name: /^Paguei Multa/ }).click(); await p.getByLabel('Paga em').waitFor(); await p.getByRole('button', { name: 'Fechar' }).click();
+  await ler([{ ...multa, tipo: 'recibo', vencimento: null, data: daqui(0), pago: true }]); assert.notEqual(await p.getByLabel('É o pagamento de uma conta?').inputValue(), ''); await p.getByText('1 conta paga').waitFor(); if (pasta) await p.screenshot({ path: `${pasta}/quitar.png` });
+  await p.getByRole('button', { name: 'Salvar' }).click(); await p.waitForFunction(() => !T.gastos.some((g) => g.a_pagar)); assert.deepEqual(await p.evaluate(() => T.gastos.filter((g) => /^Multa/.test(g.descricao)).length), 1);
+  // CNPJ digitado e data futura no lançamento à mão.
+  await aba(p, 'Gastos'); await p.getByRole('button', { name: 'Lançar gasto' }).first().click(); await p.getByLabel('Local ou CNPJ').fill('11.222.333/0001-81'); await p.getByLabel('Local ou CNPJ').blur(); await p.getByText('Razão social: Detran Exemplo').waitFor();
+  await p.getByLabel('Data').fill(daqui(5)); await p.getByLabel('Data').blur(); assert.equal(await p.getByLabel('Situação').inputValue(), 'pagar'); if (pasta) await p.screenshot({ path: `${pasta}/lancar-conta.png` }); await p.getByRole('button', { name: 'Fechar' }).click();
   await aba(p, 'Pessoas'); if (pasta) await p.screenshot({ path: `${pasta}/pessoas.png`, fullPage: true });
   await p.getByRole('button', { name: 'Gerar convite', exact: true }).click(); assert.match(await p.getByLabel('Link do convite').inputValue(), /#convite=a{64}$/);
   await p.getByRole('button', { name: 'Fechar' }).click();

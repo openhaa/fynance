@@ -12,6 +12,7 @@ grant usage on schema auth, public to authenticated, anon;
 \i banco/006-pix-de-passageiros.sql
 \i banco/007-pagamento-misto.sql
 \i banco/008-parcelas.sql
+\i banco/009-contas-e-empresas.sql
 create function pg_temp.igual(o text, a anyelement, b anyelement) returns void language plpgsql as $$
 begin if a is distinct from b then raise exception 'FALHOU %: % <> %', o, a, b; end if; raise notice 'ok %', o; end $$;
 create function pg_temp.falha(o text, q text) returns void language plpgsql as $$
@@ -145,6 +146,17 @@ update public.gastos set parcelas = 1 where local = 'Atacado Sol'; select public
 select pg_temp.igual('compra à vista devolve as parcelas à soma', pg_temp.parcelas(), null::text);
 select pg_temp.igual('parcela devolvida volta a ser gasto', (select tipo from public.transacoes where id_externo = 'pa1'), 'gasto');
 select pg_temp.falha('zero parcelas', $$update public.gastos set parcelas = 0 where local = 'Atacado Sol'$$);
+-- Conta pendente não some no vencimento; o extrato quita e leva a data do pagamento.
+insert into public.gastos (controle_id, data, local, descricao, valor_unitario, categoria, a_pagar, vencimento) select c, '2024-09-10', 'Detran', 'Multa', 130.16, 'Transporte', true, '2024-09-10' from d;
+select public.cruzar(c) from d;
+select pg_temp.igual('conta vencida continua pendente', (select a_pagar from public.movimentos where local = 'Detran'), true);
+insert into public.transacoes (controle_id, origem, id_externo, data, descricao, valor, tipo) select c, 'extrato', 'mu1', '2024-09-09', 'Pagamento de boleto - DETRAN', 130.16, 'gasto' from d;
+select public.cruzar(c) from d;
+select pg_temp.igual('extrato quita a conta', (select row(a_pagar, data, vencimento)::text from public.gastos where local = 'Detran'), '(f,2024-09-09,2024-09-10)');
+insert into public.empresas select c, '11222333000181', 'LOJA LTDA', null, 'Loja' from d;
+select pg_temp.falha('CNPJ incompleto', $$insert into public.empresas select c, '123', 'LOJA LTDA', null, 'Loja' from d$$);
+select pg_temp.sou(5); select pg_temp.igual('estranho não vê empresas', (select count(*) from public.empresas), 0::bigint);
+select pg_temp.falha('estranho grava empresa', $$insert into public.empresas values ('10000000-0000-0000-0000-000000000001', '11222333000262', 'X', null, 'X')$$);
 select pg_temp.sou(2); select pg_temp.falha('lançador coletar', $$select public.coletar_dryver('10000000-0000-0000-0000-000000000001', '{"ganhos":[],"gastos":[]}')$$);
 select pg_temp.sou(5); select pg_temp.falha('estranho coletar', $$select public.coletar_dryver('10000000-0000-0000-0000-000000000001', '{"ganhos":[],"gastos":[]}')$$);
 reset role; set role anon;

@@ -5,6 +5,8 @@ import { telaMetricas } from './tela-metricas.js';
 import { abrirNota, notaPendente } from './tela-nota.js';
 import * as dryver from './dryver.js';
 import { daMesmaNota } from './notas.js';
+import { campoCategoria } from './campo-categoria.js';
+import { cnpjValido, consultar } from './empresas.js';
 import { candidatos, parcelar, reais, dataBR, hojeISO, semAcento, numero, PAPEIS, podeLancar, podeEditar, lerNubank, lerPacote } from './regras.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -94,18 +96,18 @@ async function abrir() {
 async function carregar() {
   const c = E.atual.id;
   localStorage.setItem('fynance-controle', c);
-  const [gastos, ganhos, movs, membros] = await Promise.all([db.todos('gastos', c, '*,transacoes(descricao)'), db.todos('ganhos', c), db.todos('movimentos', c), db.membros(c)]);
+  const [gastos, ganhos, movs, membros, empresas] = await Promise.all([db.todos('gastos', c, '*,transacoes(descricao)'), db.todos('ganhos', c), db.todos('movimentos', c), db.membros(c), db.empresas(c)]);
   if (E.atual?.id !== c) return;
   const parcelados = parcelar(gastos), porId = {};
   for (const g of parcelados) if (g.parcela) (porId[g.id] ||= []).push(g);
   const emMeses = movs.flatMap((m) => (m.detalhado && m.natureza === 'gasto' && porId[m.id] ? porId[m.id].map((g) => ({ ...m, data: g.data, valor: g.valor_total, parcela: g.parcela })) : [m]));
-  Object.assign(E, { gastos, parcelados, ganhos, movs: emMeses, membros, papel: membros.find((m) => m.user_id === E.usuario.id)?.papel });
+  Object.assign(E, { empresas, gastos, parcelados, ganhos, movs: emMeses, membros, papel: membros.find((m) => m.user_id === E.usuario.id)?.papel });
   E.transacoes = movs.some((m) => m.conferir) && podeEditar(E.papel) ? (await db.todos('transacoes', c, '*', { conferir: true })).filter((t) => t.conferir) : [];
 }
 async function recarregar() { app.setAttribute('aria-busy', 'true'); try { await carregar(); } finally { app.removeAttribute('aria-busy'); } desenhar(); }
 
 // ---------- telas ----------
-const ABAS = { resumo: ['Resumo', () => telaResumo(E, { cabecalho, seletorMes, editar, irPara, mudarMes })], gastos: ['Gastos', () => telaLista('gastos')], ganhos: ['Ganhos', () => telaLista('ganhos')], metricas: ['Métricas', () => telaMetricas(E, { cabecalho, desenhar, abrirJanela })], conferir: ['Conferir', telaConferir], importar: ['Importar', telaImportar], pessoas: ['Pessoas', telaPessoas] };
+const ABAS = { resumo: ['Resumo', () => telaResumo(E, { cabecalho, seletorMes, editar, irPara, mudarMes, pagar })], gastos: ['Gastos', () => telaLista('gastos')], ganhos: ['Ganhos', () => telaLista('ganhos')], metricas: ['Métricas', () => telaMetricas(E, { cabecalho, desenhar, abrirJanela })], conferir: ['Conferir', telaConferir], importar: ['Importar', telaImportar], pessoas: ['Pessoas', telaPessoas] };
 function desenhar() {
   if (!E.atual) {
     porta(E.acesso.pode_criar ? 'Crie seu primeiro controle' : 'Falta um convite',
@@ -167,7 +169,7 @@ function telaLista(tabela) {
   const linhasEl = h('div');
   const linha = (l) => {
     const generica = l.detalhado === false, medida = `${Number(l.quantidade).toLocaleString('pt-BR')} ${l.medida}`;
-    return h('li', { class: generica ? 'generica' : null }, h('span', { class: 'nome' }, l.descricao),
+    return h('li', { class: generica ? 'generica' : null }, h('span', { class: 'nome' }, l.descricao, gasto && (l.a_pagar || l.data > hoje) && h('span', { class: 'etiqueta' }, l.a_pagar && l.data < hoje ? 'Vencida' : 'A pagar')),
       h('span', { class: 'onde' }, generica ? 'Fatura ou extrato, sem detalhe dos itens' : l.parcela ? `${l.local} · parcela ${l.parcela}` : l.local), h('span', { class: 'cat' }, generica ? '' : l.categoria),
       h('span', { class: 'qtd' }, gasto && !generica && Number(l.quantidade) !== 1 ? medida : ''),
       h('span', { class: `valor${gasto ? '' : ' verde'}` }, reais(valor(l))),
@@ -176,7 +178,7 @@ function telaLista(tabela) {
   const pintar = () => {
     const q = semAcento(E.busca);
     const genericas = E.movs.filter((m) => !m.detalhado && m.natureza === natureza);
-    const linhas = [...(gasto ? E.parcelados : E.ganhos), ...genericas].filter((l) => (!E.mes || l.data.startsWith(E.mes)) && (!q || semAcento(`${l.descricao} ${l.local} ${l.categoria} ${l.subcategoria || ''}`).includes(q)))
+    const linhas = [...(gasto ? E.parcelados : E.ganhos), ...genericas].filter((l) => (!E.mes || l.data.startsWith(E.mes)) && (!q || semAcento(`${l.descricao} ${l.local} ${l.categoria} ${l.subcategoria || ''} ${l.etiqueta || ''}`).includes(q)))
       .sort((a, b) => b.data.localeCompare(a.data));
     const totais = {}, dias = new Map();
     for (const l of linhas) totais[l.data] = (totais[l.data] || 0) + valor(l);
@@ -184,7 +186,7 @@ function telaLista(tabela) {
     const dia = (d) => new Date(`${d}T12:00:00`).toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', ...(E.mes ? {} : { year: 'numeric' }) });
     linhasEl.replaceChildren(...(linhas.length ? [
       h('p', { class: 'soma' }, h('span', {}, `${linhas.length} ${linhas.length === 1 ? 'lançamento' : 'lançamentos'}`), h('b', {}, reais(linhas.reduce((s, l) => s + valor(l), 0)))),
-      ...[...dias].map(([d, ls]) => h('section', { class: 'dia' }, h('h2', {}, h('span', {}, dia(d), d > hoje && h('span', { class: 'etiqueta' }, gasto ? 'A pagar' : 'A receber')), h('span', {}, reais(totais[d]))), h('ul', {}, ls.map(linha)))),
+      ...[...dias].map(([d, ls]) => h('section', { class: 'dia' }, h('h2', {}, h('span', {}, dia(d), d > hoje && !gasto && h('span', { class: 'etiqueta' }, 'A receber')), h('span', {}, reais(totais[d]))), h('ul', {}, ls.map(linha)))),
       linhas.length > E.limite ? h('button', { class: 'mostrar-mais', onclick: () => { E.limite += 100; pintar(); } }, `Mostrar mais (${linhas.length - E.limite} restantes)`) : ''] : [
       h('div', { class: 'vazio' }, h('h2', {}, E.busca ? `Nada encontrado para “${E.busca}”` : `Nenhum ${natureza}${E.mes ? ` em ${nomeMes(E.mes)}` : ''}`),
         h('p', {}, E.busca && E.mes ? `A busca olhou só ${nomeMes(E.mes)}.` : E.busca ? 'Tente outra palavra.' : 'Escolha outro mês ou faça um lançamento.'),
@@ -206,47 +208,78 @@ const br = (n) => (n == null ? '' : String(Number(n)).replace('.', ','));
 const lerNota = () => abrirNota(E, { abrirJanela, avisar, tentar, unicos, sugestoes, recarregar, fechar: () => janela.close(),
   aberta: (titulo) => janela.open && (titulo ? $('#titulo-janela').textContent === titulo : /nota/.test($('#titulo-janela').textContent)) });
 
+// Dá a conta como paga no dia escolhido. O vencimento continua guardado.
+function pagar(conta) {
+  abrirJanela('Registrar pagamento', formulario(async (d) => {
+    if (d.data > hojeISO()) throw new Error('A data do pagamento não pode ser no futuro.');
+    await db.alterarVarios('gastos', conta.ids, { a_pagar: false, data: d.data, vencimento: conta.data });
+    await db.rpc('cruzar', { controle: E.atual.id });
+    janela.close(); avisar('Conta paga.'); await recarregar();
+  }, h('p', {}, `${conta.ids.length > 1 ? conta.local : `${conta.descricao}, ${conta.local}`}: ${reais(conta.total)}, com vencimento em ${dataBR(conta.data)}.`),
+  campo('Paga em', 'data', { type: 'date', required: true, max: hojeISO(), value: conta.data < hojeISO() ? conta.data : hojeISO() }), enviarBtn('Confirmar pagamento')));
+}
+
 function editar(tabela, l = null) {
   const gasto = tabela === 'gastos', v = l || {}, base = E[tabela];
   const exigir = (t, nome) => { const n = numero(t); if (n === null || n < 0) throw new Error(`Confira o campo ${nome}.`); return n; };
   const lerParcelas = (t) => { const n = numero(t); if (!Number.isInteger(n) || n < 1 || n > 120) throw new Error('Confira o campo Parcelas.'); return n; };
+  let empresa = null, mexeu = false; const oficial = h('p', { class: 'fraco', role: 'status', hidden: true }), cat = gasto && campoCategoria(base, v.categoria, v.subcategoria);
   const irmaos = gasto && l ? daMesmaNota(l, E.gastos) : [];
   const total = h('p', { class: 'total', 'aria-live': 'polite' });
   const f = formulario(async (d) => {
     const linha = gasto
-      ? { data: d.data, local: d.local.trim(), descricao: d.descricao.trim(), quantidade: exigir(d.quantidade, 'Quantidade'), medida: d.medida.trim(), valor_unitario: exigir(d.valor_unitario, 'Valor unitário'), desconto_total: exigir(d.desconto_total || '0', 'Desconto'), tipo_custo: d.tipo, categoria: d.categoria.trim(), subcategoria: d.subcategoria.trim() || null, parcelas: lerParcelas(d.parcelas) }
+      ? { data: d.data, local: d.local.trim(), descricao: d.descricao.trim(), quantidade: exigir(d.quantidade, 'Quantidade'), medida: d.medida.trim(), valor_unitario: exigir(d.valor_unitario, 'Valor unitário'), desconto_total: exigir(d.desconto_total || '0', 'Desconto'), tipo_custo: d.tipo, categoria: d.categoria.trim(), subcategoria: d.subcategoria.trim() || null, parcelas: lerParcelas(d.parcelas), a_pagar: d.situacao === 'pagar', etiqueta: d.etiqueta.trim() || null }
       : { data: d.data, local: d.local.trim(), descricao: d.descricao.trim(), categoria: d.categoria.trim(), tipo_ganho: d.tipo, valor: exigir(d.valor, 'Valor') };
+    if (linha.a_pagar) {
+      if (linha.parcelas > 1) throw new Error('Compra parcelada não fica a pagar: cada parcela já entra no seu mês. Escolha Paga ou 1 parcela.');
+      linha.vencimento = linha.data;
+    }
     if (l) await db.alterar(tabela, l.id, linha); else await db.inserir(tabela, { ...linha, controle_id: E.atual.id });
     const outros = irmaos.filter((g) => g.id !== l?.id && g.parcelas !== linha.parcelas).map((g) => g.id);
     if (outros.length) await db.alterarVarios('gastos', outros, { parcelas: linha.parcelas });
-    if (!l || (gasto && Math.max(linha.parcelas, l.parcelas) > 1)) await db.rpc('cruzar', { controle: E.atual.id });
+    // A situação vale para a conta inteira, não só para um item dela.
+    const conta = gasto && l && linha.a_pagar !== Boolean(l.a_pagar) ? irmaos.filter((g) => g.id !== l.id).map((g) => g.id) : [];
+    if (conta.length) await db.alterarVarios('gastos', conta, { a_pagar: linha.a_pagar, data: linha.data, ...(linha.a_pagar ? { vencimento: linha.data } : {}) });
+    if (empresa) await db.gravarEmpresas([{ ...empresa, nome: linha.local, controle_id: E.atual.id }]);
+    if (!l || conta.length || (gasto && Math.max(linha.parcelas, l.parcelas) > 1)) await db.rpc('cruzar', { controle: E.atual.id });
     janela.close(); avisar('Salvo.'); await recarregar();
   },
-  h('div', { class: 'dupla' }, campo('Data', 'data', { type: 'date', required: true, value: v.data || hojeISO() }), campo('Local', 'local', { required: true, list: 'd-local', value: v.local || '' })),
+  h('div', { class: 'dupla' }, campo('Data', 'data', { type: 'date', required: true, value: v.data || hojeISO() }), campo('Local ou CNPJ', 'local', { required: true, list: 'd-local', value: v.local || '' })), oficial,
   campo(gasto ? 'Item' : 'Descrição', 'descricao', { required: true, list: 'd-item', value: v.descricao || '' }),
   gasto && h('div', { class: 'dupla' }, campo('Quantidade', 'quantidade', { required: true, inputmode: 'decimal', value: br(v.quantidade ?? 1) }), campo('Medida', 'medida', { required: true, list: 'd-medida', value: v.medida || 'UN' })),
   gasto ? h('div', { class: 'dupla' }, campo('Valor unitário (R$)', 'valor_unitario', { required: true, inputmode: 'decimal', value: br(v.valor_unitario) }), campo('Desconto total (R$)', 'desconto_total', { inputmode: 'decimal', value: br(v.desconto_total ?? 0) }))
     : campo('Valor (R$)', 'valor', { required: true, inputmode: 'decimal', value: br(v.valor) }),
-  h('div', { class: 'dupla' }, campo('Categoria', 'categoria', { required: true, list: 'd-cat', value: v.categoria || '' }),
-    gasto ? campo('Subcategoria', 'subcategoria', { list: 'd-sub', value: v.subcategoria || '' }) : null,
+  h('div', { class: 'dupla' }, ...(gasto ? cat.campos : [campo('Categoria', 'categoria', { required: true, list: 'd-cat', value: v.categoria || '' })]),
     escolha(gasto ? 'Tipo de custo' : 'Tipo de ganho', 'tipo', [['Variável', 'Variável'], ['Fixo', 'Fixo']], v.tipo_custo || v.tipo_ganho || 'Variável'),
-    gasto && campo('Parcelas (1 = à vista)', 'parcelas', { required: true, inputmode: 'numeric', value: String(v.parcelas || 1) })),
+    gasto && campo('Parcelas (1 = à vista)', 'parcelas', { required: true, inputmode: 'numeric', value: String(v.parcelas || 1) }),
+    gasto && escolha('Situação', 'situacao', [['paga', 'Paga'], ['pagar', 'A pagar']], v.a_pagar ? 'pagar' : 'paga', { onchange: () => { mexeu = true; } }), gasto && campo('Etiqueta (opcional)', 'etiqueta', { maxlength: 60, placeholder: 'Ex.: Ano Novo', value: v.etiqueta || '' })),
   irmaos.length > 1 && h('p', { class: 'fraco' }, `As parcelas valem para os ${irmaos.length} itens desta nota.`),
   h('div', { class: 'rodape' }, gasto && total, l && h('button', { type: 'button', class: 'perigo', onclick: (ev) => {
     if (ev.target.dataset.certeza) return tentar(async () => { await db.apagar(tabela, l.id); if (gasto && l.parcelas > 1) await db.rpc('cruzar', { controle: E.atual.id }); janela.close(); avisar('Apagado.'); await recarregar(); }, ev.target);
     ev.target.dataset.certeza = 1; ev.target.textContent = 'Apagar de vez?';
   } }, 'Apagar'), enviarBtn('Salvar')),
-  sugestoes('d-local', unicos(base, 'local')), sugestoes('d-item', unicos(base, 'descricao')), sugestoes('d-cat', unicos(base, 'categoria')),
-  gasto && sugestoes('d-medida', unicos(base, 'medida')), gasto && sugestoes('d-sub', unicos(base, 'subcategoria')));
+  sugestoes('d-local', unicos(base, 'local')), sugestoes('d-item', unicos(base, 'descricao')), !gasto && sugestoes('d-cat', unicos(base, 'categoria')),
+  gasto && sugestoes('d-medida', unicos(base, 'medida')));
   if (gasto) {
     const conta = () => { const [q, u, d] = ['quantidade', 'valor_unitario', 'desconto_total'].map((n) => numero(f.elements[n].value) || 0); total.textContent = `Total: ${reais(q * u - d)}`; };
     f.addEventListener('input', conta); conta();
+    // Data no futuro começa como conta a pagar.
+    if (!l) f.elements.data.addEventListener('change', () => { if (!mexeu) f.elements.situacao.value = f.elements.data.value > hojeISO() ? 'pagar' : 'paga'; });
     // Item já comprado traz a última classificação.
     if (!l) f.elements.descricao.addEventListener('change', () => {
       const a = base.find((g) => semAcento(g.descricao) === semAcento(f.elements.descricao.value));
-      if (a) { f.elements.categoria.value = a.categoria; f.elements.subcategoria.value = a.subcategoria || ''; f.elements.medida.value = a.medida; f.elements.tipo.value = a.tipo_custo; }
+      if (a) { cat.definir(a.categoria, a.subcategoria); f.elements.medida.value = a.medida; f.elements.tipo.value = a.tipo_custo; }
     });
   }
+  // CNPJ digitado no lugar do nome vira o nome oficial da empresa.
+  const local = f.elements.local;
+  local.addEventListener('change', async () => {
+    const cnpj = cnpjValido(local.value), digitado = local.value; empresa = null; oficial.hidden = !cnpj; if (!cnpj) return;
+    const sabida = E.empresas.find((x) => x.cnpj === cnpj); oficial.textContent = 'Consultando o CNPJ…';
+    const e = sabida || await consultar(cnpj); if (local.value !== digitado) return;
+    if (!e) { oficial.textContent = 'Não encontrei este CNPJ. Digite o nome.'; return; }
+    empresa = { cnpj, razao_social: e.razao_social, nome_fantasia: e.nome_fantasia }; local.value = e.nome; oficial.textContent = `Razão social: ${e.razao_social}`;
+  });
   abrirJanela(l ? 'Editar' : gasto ? 'Lançar gasto' : 'Lançar ganho', gasto && !l && h('button', { type: 'button', class: 'ler-nota', onclick: lerNota }, icone('foto'), h('span', {}, notaPendente(E.atual.id) ? 'Continuar a nota enviada' : 'Ler nota por foto ou PDF')), f);
 }
 

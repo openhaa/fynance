@@ -51,3 +51,21 @@ test('parcelas: uma por mês, somando o total exato', async () => {
   for (const i of itens) a.equal(soma((x) => x.id === i.id), i.valor_total);
   a.deepEqual(['1/3', '2/3', '3/3'].map((p) => soma((x) => x.parcela === p)), [8.16, 8.16, 8.16]);
 });
+
+test('conta pendente não vira gasto quando vence e aparece agrupada', async () => {
+  const { contasAPagar, prazo, resumo: r } = await import('../js/regras.js');
+  const m = [{ data: '2026-01-05', natureza: 'gasto', valor: 10, a_pagar: true, categoria: 'X' }, { data: '2026-01-05', natureza: 'gasto', valor: 3, categoria: 'X', detalhado: true }];
+  const s = r(m, '2026-01', '2026-01-20'); a.deepEqual([s.gastos, s.aPagar, porMes(m, '2026-01-20')['2026-01'].gastos], [3, 10, 3]);
+  const g = (id, x) => ({ id, a_pagar: true, data: '2026-01-05', local: 'L', descricao: id, valor_total: 0.1, ...x });
+  const c = contasAPagar([g('a', { data: '2026-02-01' }), g('b', { fonte: 'nota', id_externo: 'k|1|X' }), g('c', { fonte: 'nota', id_externo: 'k|2|Y', valor_total: 0.2 }), g('d', { a_pagar: false })]);
+  a.deepEqual(c.map((x) => [x.ids, x.total]), [[['b', 'c'], 0.3], [['a'], 0.1]]);
+  a.deepEqual(['2026-01-01', '2026-01-02', '2026-01-03', '2026-01-05'].map((d) => prazo(d, '2026-01-02')), ['Venceu há 1 dia', 'Vence hoje', 'Vence amanhã', 'Vence em 3 dias']);
+});
+test('CNPJ, nome oficial e subcategorias da categoria', async () => {
+  const { cnpjValido, bonito, lerEmpresa } = await import('../js/empresas.js'), { subcategorias, categorias } = await import('../js/categorias.js');
+  a.equal(cnpjValido('11.222.333/0001-81'), '11222333000181'); a.equal(cnpjValido('11222333000182'), null); a.equal(cnpjValido('Mercado'), null);
+  a.equal(bonito('PADARIA DO SOL LTDA - ME'), 'Padaria do Sol'); a.equal(bonito('JOAO DA SILVA 12345678909'), 'Joao da Silva', 'CPF não entra');
+  a.equal(lerEmpresa('1', { razao_social: 'A LTDA', nome_fantasia: 'LOJA B' }).nome, 'Loja B'); a.equal(lerEmpresa('1', {}), null);
+  const g = [{ categoria: 'transporte', subcategoria: 'Balsa' }, { categoria: 'Hobby', subcategoria: 'Tinta' }];
+  a.ok(subcategorias('Transporte', g).includes('Balsa') && !subcategorias('Transporte', g).includes('Tinta')); a.deepEqual(subcategorias('Hobby', g), ['Tinta']); a.equal(categorias(g).filter((c) => /transporte/i.test(c)).length, 1);
+});

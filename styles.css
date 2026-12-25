@@ -123,6 +123,7 @@ main{padding:8px 16px calc(var(--barra-baixo) + 32px);min-width:0}
 .meses button:hover i,.meses button:focus-visible i,.meses [aria-pressed=true] i{opacity:1}
 .rotulo{position:absolute;top:calc(100% + 6px);font-size:.75rem;font-weight:400;color:var(--fraco)}.meses [aria-pressed=true] .rotulo{color:var(--texto);font-weight:600}
 .aviso-conferir{width:100%;margin-top:16px;padding:12px 16px;justify-content:flex-start;text-align:left;background:var(--uva);border-color:var(--linha)}.aviso-conferir:hover{background:var(--uva-hover)}
+.contas{margin-top:16px}.contas .alerta{color:var(--alerta);font-weight:600}
 .aviso-conferir>.icone{color:var(--alerta)}.aviso-conferir .ir{margin-left:auto;display:inline-flex;align-items:center;gap:4px;color:var(--roxo-texto)}
 
 /* Rankings e listas */
@@ -138,7 +139,7 @@ main{padding:8px 16px calc(var(--barra-baixo) + 32px);min-width:0}
 /* Gastos e ganhos */
 .soma{display:flex;justify-content:space-between;gap:12px;padding:16px 0 4px;color:var(--fraco)}.soma b{color:var(--texto)}
 .dia{margin-top:20px}.dia h2{display:flex;justify-content:space-between;align-items:center;gap:12px;padding-bottom:8px;border-bottom:1px solid var(--linha-forte);font-size:.9375rem;color:var(--fraco);font-weight:500}.dia h2>span:first-child::first-letter{text-transform:uppercase}.dia h2>span:last-child{white-space:nowrap}
-.etiqueta{margin-left:10px;padding:2px 8px;border-radius:6px;background:var(--elevado-2);color:var(--alerta);font-size:.8125rem}
+.etiqueta{display:inline-block;white-space:nowrap;margin-left:10px;padding:2px 8px;border-radius:6px;background:var(--elevado-2);color:var(--alerta);font-size:.8125rem}
 .dia li{position:relative;display:grid;grid-template-columns:minmax(0,auto) minmax(0,1fr) auto 32px;grid-template-areas:"nome nome valor editar" "onde cat qtd editar";gap:0 12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--linha)}
 .dia .nome{grid-area:nome;overflow-wrap:anywhere}.dia .onde{grid-area:onde}.dia .cat{grid-area:cat}.dia .qtd{grid-area:qtd;text-align:right}.dia .valor{grid-area:valor}
 .dia .onde,.dia .cat,.dia .qtd{font-size:.875rem;color:var(--fraco);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -176,7 +177,7 @@ dialog::backdrop{background:var(--cortina)}
 /* Leitura de notas */
 .ler-nota{width:100%;min-height:52px;background:var(--uva);border-color:var(--linha)}.ler-nota:hover{background:var(--uva-hover)}.ler-nota .icone{color:var(--roxo-texto)}
 .nota-lida{display:grid;gap:12px;padding-bottom:20px;border-bottom:1px solid var(--linha-forte)}.nota-lida>.marcar{font-size:1rem}.nota-lida .meio{flex:1;min-width:0;overflow-wrap:anywhere}.dentro-nota{display:grid;gap:12px}
-.por-mes{align-self:end;padding-bottom:10px}.avisos-nota{display:grid;gap:4px;color:var(--alerta);font-size:.9375rem}.fecha{display:grid;gap:12px;justify-items:start;font-size:.9375rem}
+.nomes-empresa:empty,.por-mes:empty{display:none}.nomes-empresa button{min-height:40px;font-size:.875rem;text-align:left}.avisos-nota{display:grid;gap:4px;color:var(--alerta);font-size:.9375rem}.fecha{display:grid;gap:12px;justify-items:start;font-size:.9375rem}
 .itens-nota{border-top:1px solid var(--linha)}.itens-nota li{border-bottom:1px solid var(--linha)}
 .itens-nota summary{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px;color:var(--texto);font-weight:400;list-style:none}.itens-nota summary::-webkit-details-marker{display:none}.itens-nota summary:hover{background:var(--toque)}.itens-nota .nome{overflow-wrap:anywhere}.itens-nota small{grid-column:1/-1}
 .campos-item{display:grid;gap:16px;padding:8px 0 20px}.campos-item .perigo{justify-self:start}

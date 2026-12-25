@@ -6,7 +6,7 @@ import { PERIODOS, intervalo, vizinho, compras, metricas, historico, catalogo, a
 const V = { tipo: 'ano', ref: hojeISO(), contas: false, busca: '' };
 let memo = {};
 function base(E) {
-  if (memo.gastos !== E.gastos) memo = { gastos: E.gastos, compras: compras(E.gastos), nomes: apelidos(E.gastos) };
+  if (memo.gastos !== E.gastos) memo = { gastos: E.gastos, compras: compras(E.gastos.filter((g) => !g.a_pagar)), nomes: apelidos(E.gastos) };
   return memo;
 }
 const num = (n) => Number(n).toLocaleString('pt-BR', { maximumFractionDigits: 2 });

@@ -19,7 +19,7 @@ export function vizinho(tipo, ref, passo) {
 }
 
 export const chaveItem = (g) => `${semAcento(g.descricao).trim().replace(/\s+/g, ' ')}|${semAcento(g.medida || 'UN')}`;
-const CONTAS = new Set(['juros', 'imposto', 'emprestimo', 'consorcio', 'servicos']);
+const CONTAS = new Set(['juros', 'imposto', 'emprestimo', 'consorcio', 'servicos', 'juros e tarifas', 'emprestimo e consorcio', 'moradia', 'comunicacao', 'assinaturas', 'doacoes']);
 export const ehConta = (g) => g.tipo_custo === 'Fixo' || CONTAS.has(semAcento(g.categoria)) || /^(pagamento|aluguel)\b/.test(semAcento(g.descricao));
 
 // Uma linha por compra. Parcelas seguidas do mesmo item e local viram uma compra só, com o preço cheio.

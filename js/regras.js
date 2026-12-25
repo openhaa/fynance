@@ -117,7 +117,7 @@ export function lerPacote(texto) {
   if (p.formato !== 'fynance-1') throw new Error('Este arquivo não é uma importação do Fynance.');
   return Object.fromEntries(Object.entries(CAMPOS).map(([t, cs]) => [t, (p[t] || []).map((r) => {
     if (!r.id_externo) throw new Error('Há um registro sem identificador no arquivo.');
-    return Object.fromEntries(cs.filter((c) => r[c] !== undefined).map((c) => [c, r[c]]));
+    return { ...Object.fromEntries(cs.filter((c) => r[c] !== undefined).map((c) => [c, r[c]])), ...(t === 'gastos' && r.data > hojeISO() ? { a_pagar: true, vencimento: r.data } : {}) };
   })]));
 }
 
@@ -141,7 +141,7 @@ export function resumo(movs, mes, hoje) {
     if (m.conferir) r.conferir++;
     if (!m.data.startsWith(mes)) continue;
     const v = Number(m.valor);
-    if (m.data > hoje) { if (m.natureza === 'gasto') r.aPagar += v; continue; }
+    if (m.a_pagar || m.data > hoje) { if (m.natureza === 'gasto') r.aPagar += v; continue; }
     if (m.natureza === 'ganho') { r.ganhos += v; continue; }
     r.gastos += v; if (!m.detalhado) r.genericos += v;
     r.categorias[m.categoria] = (r.categorias[m.categoria] || 0) + v;
@@ -171,9 +171,25 @@ export function candidatos(t, linhas) {
 export function porMes(movs, hoje) {
   const r = {};
   for (const m of movs) {
-    if (m.data > hoje) continue;
+    if (m.a_pagar || m.data > hoje) continue;
     const l = r[m.data.slice(0, 7)] ||= { ganhos: 0, gastos: 0 };
     l[m.natureza === 'ganho' ? 'ganhos' : 'gastos'] += Number(m.valor);
   }
   return r;
+}
+
+// Contas sem prova de pagamento, da mais antiga para a mais nova. Os itens da mesma nota formam uma conta só.
+export function contasAPagar(gastos) {
+  const contas = new Map();
+  for (const g of gastos) {
+    if (!g.a_pagar) continue;
+    const k = `${g.fonte === 'nota' && g.id_externo ? g.id_externo.split('|')[0] : g.id}|${g.data}`, c = contas.get(k);
+    if (c) { c.ids.push(g.id); c.total = Math.round((c.total + Number(g.valor_total)) * 100) / 100; } else contas.set(k, { ids: [g.id], data: g.data, local: g.local, descricao: g.descricao, total: Number(g.valor_total) });
+  }
+  return [...contas.values()].sort((a, b) => a.data.localeCompare(b.data));
+}
+export const diasAte = (data, hoje) => Math.round((Date.parse(data) - Date.parse(hoje)) / 864e5);
+export function prazo(data, hoje) {
+  const n = diasAte(data, hoje), dias = `${Math.abs(n)} ${Math.abs(n) === 1 ? 'dia' : 'dias'}`;
+  return n < 0 ? `Venceu há ${dias}` : n === 0 ? 'Vence hoje' : n === 1 ? 'Vence amanhã' : `Vence em ${dias}`;
 }

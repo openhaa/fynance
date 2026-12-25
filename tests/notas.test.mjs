@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { chaveValida, aprender, vocabulario, preparar, marcarRepetidas, linhas, conferir, soma, repartir, valorItem, localConhecido, daMesmaNota } from '../js/notas.js';
+import { chaveValida, aprender, vocabulario, preparar, marcarRepetidas, linhas, conferir, soma, repartir, valorItem, localConhecido, daMesmaNota, comEmpresa, quitacoes } from '../js/notas.js';
 
 const montar = (p) => { const s = [...p].reverse().reduce((x, n, i) => x + n * (2 + (i % 8)), 0), d = 11 - (s % 11); return p + (d > 9 ? 0 : d); };
 const CNPJ = '11222333000181', CHAVE = montar(`352612${CNPJ}65001000000123112345678`.padEnd(43, '0'));
@@ -37,7 +37,7 @@ test('aprende o nome, a classificação e a loja das notas salvas', () => {
   const g = [{ data: '2026-12-01', descricao: 'Pão Francês', local: 'São Vicente', categoria: 'Alimentação', subcategoria: 'Pão', tipo_custo: 'Variável', medida: 'KG', fonte: 'nota', id_externo: `${CHAVE}|1|PAO FRANCES KG`, valor_total: 5 }];
   const n = preparar(doc({ chave: CHAVE, local: 'Outra razão social', itens: [item({ texto: 'PAO  FRANCES KG', nome: 'Pãozinho', categoria: 'Padaria' })] }), aprender(g), HOJE);
   assert.equal(n.local, 'São Vicente'); assert.equal(n.itens[0].nome, 'Pão Francês'); assert.equal(n.itens[0].subcategoria, 'Pão'); assert.equal(n.itens[0].categoria, 'Alimentação');
-  assert.deepEqual(vocabulario(g), { nomes: ['Pão Francês'], locais: ['São Vicente'], categorias: ['Alimentação > Pão'] });
+  const v = vocabulario(g); assert.deepEqual([v.nomes, v.locais], [['Pão Francês'], ['São Vicente']]); assert.ok(v.categorias.includes('Alimentação > Pão') && v.categorias.includes('Transporte > Multa') && v.categorias.length <= 300);
 });
 test('não lança duas vezes a mesma compra', () => {
   const n = preparar(doc({ chave: CHAVE, total: 1 }), nada, HOJE);
@@ -65,4 +65,22 @@ test('parcelas lidas vão para todos os itens da nota', () => {
   assert.equal(preparar(doc(), nada, HOJE).parcelas, 1); assert.match(conferir({ ...n, parcelas: NaN }), /parcelas/);
   const g = [{ fonte: 'nota', id_externo: 'a|1|X' }, { fonte: 'nota', id_externo: 'a|2|Y' }, { fonte: 'nota', id_externo: 'ab|1|X' }];
   assert.equal(daMesmaNota(g[0], g).length, 2); assert.equal(daMesmaNota({ fonte: 'manual' }, g).length, 1);
+});
+
+test('multa sem prova de pagamento fica pendente no vencimento, e o comprovante quita', () => {
+  const multa = preparar(doc({ tipo: 'conta', data: '2026-12-20', vencimento: '2027-01-20', pago: false, total: 130.16, itens: [item({ nome: 'Multa: velocidade', valor_unitario: 130.16, valor: 130.16 })] }), nada, HOJE);
+  assert.deepEqual([multa.a_pagar, multa.data, multa.usar], [true, '2027-01-20', true]);
+  const [l] = linhas(multa, 'c'); assert.deepEqual([l.a_pagar, l.vencimento, l.parcelas], [true, '2027-01-20', 1]);
+  const g = { ...l, id: 'm', valor_total: 130.16 }, recibo = preparar(doc({ tipo: 'recibo', data: '2027-01-15', total: 130.16, itens: [item({ valor_unitario: 130.16, valor: 130.16 })] }), nada, '2027-01-15');
+  const [r] = marcarRepetidas([recibo], [g]); assert.deepEqual([r.usar, r.quita.ids], [true, ['m']]);
+  assert.equal(marcarRepetidas([recibo], [g], false)[0].quita, null, 'quem só lança não altera a conta');
+  assert.equal(marcarRepetidas([{ ...recibo, tipo: 'compra' }], [g])[0].quita, null, 'compra só sugere'); assert.equal(marcarRepetidas([{ ...recibo, tipo: 'compra' }], [g])[0].quitacoes.length, 1);
+  assert.equal(marcarRepetidas([multa], [g])[0].usar, false, 'a mesma multa não entra duas vezes');
+  assert.equal(quitacoes({ ...recibo, data: '2027-06-01' }, [{ ids: ['m'], data: '2027-01-20', total: 130.16 }]).length, 0);
+  assert.equal(preparar(doc({ tipo: 'conta', vencimento: '2027-01-20', pago: true }), nada, HOJE).a_pagar, false);
+});
+test('empresa nova recebe o nome oficial; a conhecida continua com o nome da pessoa', () => {
+  const e = { cnpj: CNPJ, razao_social: 'Loja Exemplo', nome_fantasia: 'Exemplo', nome: 'Exemplo' };
+  assert.equal(comEmpresa(preparar(doc({ local: 'LJ EX' }), nada, HOJE), e, nada).local, 'Exemplo');
+  const sabe = aprender([], [{ ...e, nome: 'Lojinha' }]); assert.equal(comEmpresa(preparar(doc(), sabe, HOJE), e, sabe).local, 'Lojinha');
 });

@@ -1,5 +1,7 @@
 // Regras da leitura de notas, testadas em tests/notas.test.mjs. A leitura da foto fica em supabase/functions/ler-nota.
-import { reais, dataBR, hojeISO, semAcento } from './regras.js';
+import { reais, dataBR, hojeISO, semAcento, contasAPagar, diasAte } from './regras.js';
+import { caminhos } from './categorias.js';
+import { cnpjValido } from './empresas.js';
 
 export const centavos = (n) => Math.round((Number(n) + Number.EPSILON) * 100 + 1e-7) / 100;
 export const valorItem = (i) => centavos(centavos(i.quantidade * i.valor_unitario) - i.desconto);
@@ -16,7 +18,7 @@ export function chaveValida(t) {
 }
 
 // O que as notas já salvas ensinam: o nome que a pessoa deu a cada texto e a cada loja (o CNPJ está na chave).
-export function aprender(gastos) {
+export function aprender(gastos, empresas = []) {
   const itens = new Map(), textos = new Map(), lojas = new Map(), locais = new Map();
   for (const g of [...gastos].sort((a, b) => b.data.localeCompare(a.data))) {
     const nome = semAcento(g.descricao); if (!itens.has(nome)) itens.set(nome, g);
@@ -26,6 +28,7 @@ export function aprender(gastos) {
     if (texto && !textos.has(texto)) textos.set(texto, g.descricao);
     if (chaveValida(chave) && !lojas.has(chave.slice(6, 20))) lojas.set(chave.slice(6, 20), g.local);
   }
+  for (const e of empresas) lojas.set(e.cnpj, e.nome);
   return { itens, textos, lojas, locais };
 }
 
@@ -46,7 +49,7 @@ export function vocabulario(gastos) {
     return [...n].sort((a, b) => b[1] - a[1]).slice(0, max).map(([v]) => v);
   };
   return { nomes: contar((g) => g.medida !== 'PARCELA' && g.fonte !== 'dryver' && g.descricao, 800), locais: contar((g) => g.local, 150),
-    categorias: contar((g) => g.categoria && `${g.categoria}${g.subcategoria ? ` > ${g.subcategoria}` : ''}`, 200) };
+    categorias: caminhos(gastos).slice(0, 300) };
 }
 
 export function classificarItem(item, sabe) {
@@ -78,25 +81,44 @@ export function preparar(doc, sabe, hoje = hojeISO()) {
   const chave = chaveValida(doc.chave), avisos = [];
   let itens = (doc.itens || []).map((i) => lerItem(i, sabe)), usar = itens.length > 0;
   if (doc.desconto_geral > 0 && doc.total != null && perto(soma(itens) - doc.total, doc.desconto_geral, 0.03)) itens = repartir(itens, centavos(soma(itens) - doc.total));
-  const lida = doc.tipo === 'conta' && dataValida(doc.vencimento) ? doc.vencimento : doc.data, data = dataValida(lida) ? lida : hoje;
+  const lida = (doc.tipo === 'conta' || doc.pago !== true) && dataValida(doc.vencimento) ? doc.vencimento : doc.data, data = dataValida(lida) ? lida : hoje;
   if (doc.tipo === 'orcamento') { avisos.push('É um pedido ou orçamento, sem prova de pagamento.'); usar = false; }
   else if (doc.tipo === 'outro') { avisos.push('Parece não ser um gasto seu.'); usar = false; }
-  else if (doc.pago === false) avisos.push('Sem prova de pagamento.');
+  // Conta ou boleto sem prova de pagamento fica pendente, no dia do vencimento.
+  const a_pagar = usar && doc.pago !== true && (doc.tipo === 'conta' || dataValida(doc.vencimento));
+  if (!a_pagar && usar && doc.pago === false) avisos.push('Sem prova de pagamento.');
   if (!dataValida(lida)) avisos.push('Não consegui ler a data. Coloquei a de hoje.');
-  else if (data > hoje && doc.tipo !== 'conta') avisos.push('A data está no futuro.');
+  else if (data > hoje && doc.tipo !== 'conta' && !a_pagar) avisos.push('A data está no futuro.');
   if (doc.alerta) avisos.push(doc.alerta);
-  const local = (chave && sabe.lojas.get(chave.slice(6, 20))) || localConhecido(doc.local || '', sabe.locais);
-  return { chave: chave || [String(doc.cnpj || '').replace(/\D/g, '') || semAcento(local), data, doc.total ?? soma(itens)].join('_').replace(/\|/g, ' '), local, data, total: doc.total, pagamento: doc.pagamento || '', parcelas: doc.parcelas > 1 && doc.parcelas <= 120 ? Math.round(doc.parcelas) : 1, avisos, itens, usar };
+  const cnpj = cnpjValido(chave ? chave.slice(6, 20) : doc.cnpj), lido = doc.local || '';
+  const local = (cnpj && sabe.lojas.get(cnpj)) || localConhecido(lido, sabe.locais), conhecido = Boolean(cnpj && sabe.lojas.has(cnpj)) || sabe.locais.has(local);
+  return { chave: chave || [String(doc.cnpj || '').replace(/\D/g, '') || semAcento(local), data, doc.total ?? soma(itens)].join('_').replace(/\|/g, ' '), local, lido, conhecido, cnpj, tipo: doc.tipo, a_pagar, vencimento: dataValida(doc.vencimento) ? doc.vencimento : null, quitacoes: [], quita: null, data, total: doc.total, pagamento: doc.pagamento || '', parcelas: doc.parcelas > 1 && doc.parcelas <= 120 ? Math.round(doc.parcelas) : 1, avisos, itens, usar };
+}
+
+// O nome oficial entra quando a loja é nova. Quem já tem nome na lista da pessoa continua com ele.
+export function comEmpresa(nota, empresa, sabe) {
+  if (!empresa) return nota;
+  return { ...nota, empresa, local: nota.conhecido ? nota.local : localConhecido(empresa.nome, sabe.locais) };
+}
+
+// Contas pendentes que um comprovante de mesmo valor pode estar pagando.
+export function quitacoes(nota, contas) {
+  const total = nota.total ?? soma(nota.itens);
+  if (nota.a_pagar || !(total > 0)) return [];
+  return contas.filter((c) => perto(c.total, total) && Math.abs(diasAte(c.data, nota.data)) <= 60);
 }
 
 // Procura a mesma compra entre os gastos detalhados e entre as outras notas do envio.
-export function marcarRepetidas(notas, gastos) {
+export function marcarRepetidas(notas, gastos, podeQuitar = true) {
+  const contas = podeQuitar ? contasAPagar(gastos) : [];
   const chaves = new Set(gastos.filter((g) => g.fonte === 'nota' && g.id_externo).map((g) => g.id_externo.split('|')[0])), compras = new Map();
   for (const g of gastos) { const k = `${g.data}|${g.local}`; compras.set(k, (compras.get(k) || 0) + Number(g.valor_total)); }
   const vistas = new Set();
-  return notas.map((n) => {
+  return notas.map((lida) => {
+    const pagas = quitacoes(lida, contas), n = { ...lida, quitacoes: pagas, quita: pagas.length === 1 && ['recibo', 'conta'].includes(lida.tipo) ? pagas[0] : null };
     const total = n.total ?? soma(n.itens); let aviso;
-    if (chaves.has(n.chave)) aviso = 'Esta nota já foi lançada.';
+    if (n.quita) aviso = undefined;
+    else if (chaves.has(n.chave)) aviso = 'Esta nota já foi lançada.';
     else if (vistas.has(n.chave)) aviso = 'Está repetida neste envio.';
     else if (total > 0) {
       const inteira = [...compras].find(([k, v]) => k.startsWith(n.data) && perto(v, total));
@@ -110,13 +132,14 @@ export function marcarRepetidas(notas, gastos) {
 
 // O texto impresso fica no identificador: é ele que ensina o nome na próxima nota.
 export const linhas = (nota, controle) => nota.itens.map((i, n) => ({ controle_id: controle, fonte: 'nota', id_externo: `${nota.chave}|${n + 1}|${i.texto.slice(0, 160)}`, data: nota.data, local: nota.local.trim(), descricao: i.nome.trim(),
-  quantidade: i.quantidade, medida: i.medida.trim() || 'UN', valor_unitario: i.valor_unitario, desconto_total: i.desconto, tipo_custo: i.tipo_custo, categoria: i.categoria.trim(), subcategoria: i.subcategoria.trim() || null, pagamento: nota.pagamento || null, parcelas: nota.parcelas }));
+  quantidade: i.quantidade, medida: i.medida.trim() || 'UN', valor_unitario: i.valor_unitario, desconto_total: i.desconto, tipo_custo: i.tipo_custo, categoria: i.categoria.trim(), subcategoria: i.subcategoria.trim() || null, pagamento: nota.pagamento || null, parcelas: nota.a_pagar ? 1 : nota.parcelas, a_pagar: nota.a_pagar, vencimento: nota.a_pagar ? nota.data : nota.vencimento }));
 // Itens da mesma nota: as parcelas valem para a compra inteira.
 export const daMesmaNota = (g, gastos) => { const chave = g.fonte === 'nota' && g.id_externo?.split('|')[0]; return chave ? gastos.filter((x) => x.fonte === 'nota' && x.id_externo?.startsWith(`${chave}|`)) : [g]; };
 
 export function conferir(nota) {
   if (!nota.local.trim()) return 'Preencha o local.';
   if (!dataValida(nota.data)) return 'Preencha a data.';
+  if (nota.quita) return null;
   if (!(Number.isInteger(nota.parcelas) && nota.parcelas >= 1 && nota.parcelas <= 120)) return 'Confira o número de parcelas.';
   for (const i of nota.itens) {
     const nome = i.nome.trim() || i.texto || 'sem nome';
