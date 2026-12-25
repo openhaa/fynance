@@ -55,6 +55,8 @@ export async function lerNota(corpo) {
 }
 export const inserir = (t, linha) => ok(sb.from(t).insert(linha));
 async function umaLinha(p) { if (!(await ok(p)).length) throw new Error('Seu acesso não permite esta ação.'); }
+export const empresas = (c) => ok(sb.from('empresas').select('*').eq('controle_id', c));
+export const gravarEmpresas = (linhas) => ok(sb.from('empresas').upsert(linhas, { onConflict: 'controle_id,cnpj' }));
 export const alterar = (t, id, linha) => umaLinha(sb.from(t).update(linha).eq('id', id).select('id'));
 export const alterarVarios = (t, ids, linha) => umaLinha(sb.from(t).update(linha).in('id', ids).select('id'));
 export const apagar = (t, id) => umaLinha(sb.from(t).delete().eq('id', id).select('id'));

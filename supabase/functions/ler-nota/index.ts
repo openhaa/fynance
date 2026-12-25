@@ -31,8 +31,8 @@ const Leitura = z.object({
     local: z.string().nullable().describe("nome curto e conhecido do lugar ou da empresa"),
     cnpj: z.string().nullable().describe("CNPJ de quem vendeu, só números"),
     data: z.string().nullable().describe("data da compra ou da emissão, AAAA-MM-DD"),
-    vencimento: z.string().nullable().describe("AAAA-MM-DD, só em contas e boletos"),
-    total: z.number().nullable().describe("valor final a pagar em R$, já com descontos"),
+    vencimento: z.string().nullable().describe("AAAA-MM-DD, em contas, boletos, guias e multas"),
+    total: z.number().nullable().describe("valor final em R$, já com descontos; em conta ou boleto, o valor para pagar até o vencimento"),
     desconto_geral: z.number().describe("desconto no total que não aparece em nenhum item; 0 se já estiver nos itens"),
     pagamento: z.enum(["Pix", "Débito", "Crédito", "Dinheiro", "Vale", "Boleto", "Misto"]).nullable(),
     parcelas: z.number().nullable().describe("número de parcelas no cartão; null se for à vista ou não aparecer"),
@@ -51,6 +51,10 @@ Documentos
 - Uma imagem ou página pode ter mais de um documento, estar girada ou cortada. Devolva um documento para cada nota.
 - Cupom da nota e comprovante do cartão da mesma compra são um documento só.
 - Se nada for nota, conta, recibo ou orçamento, devolva a lista vazia.
+- "conta" é toda cobrança com vencimento: água, luz, boleto, guia de imposto, multa de trânsito. Ela só tem "pago" true quando o próprio documento mostra o pagamento.
+- Multa de trânsito: um item só, com o nome "Multa: " e a infração em poucas palavras, categoria Transporte, subcategoria Multa. "local" é o órgão que cobra. Se houver valor com desconto até o vencimento, use esse valor e diga no alerta qual é o valor cheio.
+- Notificação de autuação, ainda sem boleto nem valor a pagar: tipo "orcamento", com alerta dizendo que a cobrança ainda vai chegar.
+- Comprovante de pagamento de boleto, Pix ou conta: "recibo", com "pago" true, "data" igual ao dia do pagamento e "local" igual a quem recebeu.
 - "orcamento" é pedido ou orçamento sem prova de pagamento. "outro" é o que não é gasto de quem enviou, como frete pago pelo remetente.
 
 Itens
@@ -64,7 +68,7 @@ Nomes
 - O nome amigável é como uma pessoa escreveria: "PAO FRANCES KG" vira "Pão Francês"; "CERV IMP ZERO 350ML" vira "Cerveja Império Zero 350ml". Mantenha marca e tamanho quando aparecerem.
 - Se o item já existe na lista de itens da pessoa, use o nome da lista, letra por letra. Só faça isso quando for o mesmo produto, da mesma marca e tamanho.
 - Se não souber o que a abreviação quer dizer, mantenha o texto impresso. Não invente.
-- Para local, categoria e subcategoria, prefira os que a pessoa já usa.`;
+- Para local, prefira os que a pessoa já usa. Categoria e subcategoria vêm da lista, letra por letra, e a subcategoria precisa ser da categoria escolhida. Se nenhuma servir, use a categoria Outros.`;
 
 const texto = (v: unknown, max: number) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, max);
 const lista = (v: unknown, itens: number, letras: number) => (Array.isArray(v) ? v : []).slice(0, itens).map((x) => texto(x, letras)).filter(Boolean).join("\n");
@@ -99,7 +103,7 @@ Deno.serve(async (req) => {
       fallbacks: "default",
       output_config: { effort: "low", format: betaZodOutputFormat(Leitura) },
       // As listas são iguais em todas as páginas de um envio, por isso ficam no cache.
-      system: [{ type: "text", text: `${SISTEMA}\n\n<locais_da_pessoa>\n${lista(corpo.locais, 150, 60)}\n</locais_da_pessoa>\n<categorias_da_pessoa>\n${lista(corpo.categorias, 200, 80)}\n</categorias_da_pessoa>\n<itens_da_pessoa>\n${lista(corpo.nomes, 800, 90)}\n</itens_da_pessoa>`, cache_control: { type: "ephemeral" } }],
+      system: [{ type: "text", text: `${SISTEMA}\n\n<locais_da_pessoa>\n${lista(corpo.locais, 150, 60)}\n</locais_da_pessoa>\n<categorias_da_pessoa>\n${lista(corpo.categorias, 300, 80)}\n</categorias_da_pessoa>\n<itens_da_pessoa>\n${lista(corpo.nomes, 800, 90)}\n</itens_da_pessoa>`, cache_control: { type: "ephemeral" } }],
       messages: [{
         role: "user",
         content: [

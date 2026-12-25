@@ -1,12 +1,12 @@
 // Aba Resumo: saldo do mês, doze meses de ganhos e gastos, categorias e últimos lançamentos.
 import { h, icone, barra, nomeMes, somaMes } from './ui.js';
-import { reais, dataBR, hojeISO, resumo, porMes, podeLancar, podeEditar } from './regras.js';
+import { reais, dataBR, hojeISO, resumo, porMes, podeLancar, podeEditar, contasAPagar, diasAte, prazo } from './regras.js';
 
 let memo = {}, fimGrafico = null;
 const meses = (movs, hoje) => { if (memo.movs !== movs) memo = { movs, r: porMes(movs, hoje) }; return memo.r; };
 const curto = (n) => n.toLocaleString('pt-BR', { notation: 'compact', maximumFractionDigits: 1 });
 
-export function telaResumo(E, { cabecalho, seletorMes, editar, irPara, mudarMes }) {
+export function telaResumo(E, { cabecalho, seletorMes, editar, irPara, mudarMes, pagar }) {
   const hoje = hojeISO(), mes = E.mes || hoje.slice(0, 7), lancar = podeLancar(E.papel);
   if (!E.movs.length) return [cabecalho('Resumo'), h('div', { class: 'vazio' }, h('h2', {}, 'Este controle ainda está vazio'),
     h('p', {}, podeEditar(E.papel) ? 'Importe o arquivo do Fynance ou o extrato do banco, ou comece lançando uma compra.' : 'Os lançamentos aparecem aqui assim que alguém registrar o primeiro.'),
@@ -17,7 +17,8 @@ export function telaResumo(E, { cabecalho, seletorMes, editar, irPara, mudarMes 
   const parcial = hoje.startsWith(mes), corte = parcial ? `${antes}-${hoje.slice(8)}` : hoje;
   const anterior = resumo(E.movs, antes, corte).gastos, dif = r.gastos - anterior;
   const cats = Object.entries(r.categorias).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]), topo = cats[0]?.[1] || 1, visiveis = E.todasCategorias ? cats : cats.slice(0, 8);
-  const ultimos = E.movs.filter((m) => m.data.startsWith(mes) && m.data <= hoje).sort((a, b) => b.data.localeCompare(a.data)).slice(0, 7);
+  const contas = contasAPagar(E.gastos).filter((c) => diasAte(c.data, hoje) <= 30), contasVer = E.todasContas ? contas : contas.slice(0, 5);
+  const ultimos = E.movs.filter((m) => !m.a_pagar && m.data.startsWith(mes) && m.data <= hoje).sort((a, b) => b.data.localeCompare(a.data)).slice(0, 7);
 
   return [
     cabecalho('Resumo', seletorMes(mes), lancar && h('button', { class: 'forte so-largo', onclick: () => editar('gastos') }, icone('mais'), 'Lançar gasto')),
@@ -31,6 +32,10 @@ export function telaResumo(E, { cabecalho, seletorMes, editar, irPara, mudarMes 
         anterior > 0 && r.gastos > 0 && h('p', { class: 'fraco' }, `Gastos: ${reais(Math.abs(dif))} ${dif >= 0 ? 'a mais' : 'a menos'} que ${parcial ? `até ${Number(hoje.slice(8))} de` : 'em'} ${nomeMes(antes, { month: 'long' })}`)),
       grafico(meses(E.movs, hoje), mes, hoje, mudarMes)),
     E.transacoes.length > 0 && h('button', { class: 'aviso-conferir', onclick: () => irPara('conferir') }, icone('conferir'), h('span', {}, `${E.transacoes.length} ${E.transacoes.length === 1 ? 'lançamento pode' : 'lançamentos podem'} estar contando em dobro`), h('span', { class: 'ir' }, 'Conferir', icone('depois'))),
+    contas.length > 0 && h('section', { class: 'painel contas' }, h('h2', {}, 'Contas a pagar'),
+      h('ul', { class: 'lista' }, contasVer.map((c) => h('li', {}, h('span', { class: 'meio' }, c.ids.length > 1 ? c.local : c.descricao, h('small', {}, h('span', { class: c.data <= hoje ? 'alerta' : null }, prazo(c.data, hoje)), h('span', {}, dataBR(c.data)), h('span', {}, c.ids.length > 1 ? `${c.ids.length} itens` : c.local))),
+        h('span', { class: 'valor' }, reais(c.total)), podeEditar(E.papel) && h('button', { 'aria-label': `Paguei ${c.ids.length > 1 ? c.local : c.descricao}`, onclick: () => pagar(c) }, 'Paguei')))),
+      contas.length > 5 && h('button', { class: 'link', onclick: () => { E.todasContas = !E.todasContas; mudarMes(mes); } }, E.todasContas ? 'Mostrar menos' : `Mostrar todas as ${contas.length}`)),
     h('div', { class: 'duas' },
       h('section', { class: 'painel' }, h('h2', {}, 'Gastos por categoria'), cats.length
         ? h('ul', { class: 'ranking' }, visiveis.map(([c, v]) => h('li', {}, h('button', { onclick: () => irPara('gastos', c), title: `Ver gastos de ${c}` },
