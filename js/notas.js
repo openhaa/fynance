@@ -84,10 +84,9 @@ export function preparar(doc, sabe, hoje = hojeISO()) {
   else if (doc.pago === false) avisos.push('Sem prova de pagamento.');
   if (!dataValida(lida)) avisos.push('Não consegui ler a data. Coloquei a de hoje.');
   else if (data > hoje && doc.tipo !== 'conta') avisos.push('A data está no futuro.');
-  if (doc.parcelas > 1) avisos.push(`Compra em ${doc.parcelas} parcelas. Elas podem aparecer também na fatura.`);
   if (doc.alerta) avisos.push(doc.alerta);
   const local = (chave && sabe.lojas.get(chave.slice(6, 20))) || localConhecido(doc.local || '', sabe.locais);
-  return { chave: chave || [String(doc.cnpj || '').replace(/\D/g, '') || semAcento(local), data, doc.total ?? soma(itens)].join('_').replace(/\|/g, ' '), local, data, total: doc.total, pagamento: doc.pagamento || '', avisos, itens, usar };
+  return { chave: chave || [String(doc.cnpj || '').replace(/\D/g, '') || semAcento(local), data, doc.total ?? soma(itens)].join('_').replace(/\|/g, ' '), local, data, total: doc.total, pagamento: doc.pagamento || '', parcelas: doc.parcelas > 1 && doc.parcelas <= 120 ? Math.round(doc.parcelas) : 1, avisos, itens, usar };
 }
 
 // Procura a mesma compra entre os gastos detalhados e entre as outras notas do envio.
@@ -111,11 +110,14 @@ export function marcarRepetidas(notas, gastos) {
 
 // O texto impresso fica no identificador: é ele que ensina o nome na próxima nota.
 export const linhas = (nota, controle) => nota.itens.map((i, n) => ({ controle_id: controle, fonte: 'nota', id_externo: `${nota.chave}|${n + 1}|${i.texto.slice(0, 160)}`, data: nota.data, local: nota.local.trim(), descricao: i.nome.trim(),
-  quantidade: i.quantidade, medida: i.medida.trim() || 'UN', valor_unitario: i.valor_unitario, desconto_total: i.desconto, tipo_custo: i.tipo_custo, categoria: i.categoria.trim(), subcategoria: i.subcategoria.trim() || null, pagamento: nota.pagamento || null }));
+  quantidade: i.quantidade, medida: i.medida.trim() || 'UN', valor_unitario: i.valor_unitario, desconto_total: i.desconto, tipo_custo: i.tipo_custo, categoria: i.categoria.trim(), subcategoria: i.subcategoria.trim() || null, pagamento: nota.pagamento || null, parcelas: nota.parcelas }));
+// Itens da mesma nota: as parcelas valem para a compra inteira.
+export const daMesmaNota = (g, gastos) => { const chave = g.fonte === 'nota' && g.id_externo?.split('|')[0]; return chave ? gastos.filter((x) => x.fonte === 'nota' && x.id_externo?.startsWith(`${chave}|`)) : [g]; };
 
 export function conferir(nota) {
   if (!nota.local.trim()) return 'Preencha o local.';
   if (!dataValida(nota.data)) return 'Preencha a data.';
+  if (!(Number.isInteger(nota.parcelas) && nota.parcelas >= 1 && nota.parcelas <= 120)) return 'Confira o número de parcelas.';
   for (const i of nota.itens) {
     const nome = i.nome.trim() || i.texto || 'sem nome';
     if (!i.nome.trim()) return `Preencha o nome do item ${nome}.`;

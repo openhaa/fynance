@@ -11,6 +11,7 @@ grant usage on schema auth, public to authenticated, anon;
 \i banco/005-dryver.sql
 \i banco/006-pix-de-passageiros.sql
 \i banco/007-pagamento-misto.sql
+\i banco/008-parcelas.sql
 create function pg_temp.igual(o text, a anyelement, b anyelement) returns void language plpgsql as $$
 begin if a is distinct from b then raise exception 'FALHOU %: % <> %', o, a, b; end if; raise notice 'ok %', o; end $$;
 create function pg_temp.falha(o text, q text) returns void language plpgsql as $$
@@ -132,6 +133,18 @@ create function pg_temp.pagou(p text) returns bigint language sql as $$
   select count(*) from public.gastos g join public.transacoes t on t.id = g.transacao_id where g.id_externo = 'c3' and t.id_externo = 'pc3' $$;
 select pg_temp.igual('só dinheiro não liga à fatura', pg_temp.pagou('Dinheiro'), 0::bigint);
 select pg_temp.igual('crédito + dinheiro liga ao mesmo posto', pg_temp.pagou('Crédito + Dinheiro'), 1::bigint);
+-- Compra em 2 parcelas: cada parcela da fatura deixa de somar, mesmo com outro nome. As de outra compra continuam.
+insert into public.gastos (controle_id, data, local, descricao, valor_unitario, categoria, parcelas) select c, '2024-05-10', 'Atacado Sol', x.i, x.v, 'Alimentação', 2 from d, (values ('Café', 60.01), ('Leite', 40)) x(i, v);
+insert into public.transacoes (controle_id, origem, id_externo, data, descricao, valor, tipo, revisado) select c, 'fatura', v.* from d, (values
+  ('pa1', '2024-05-10'::date, 'WMS SUPERMERCADOS - Parcela 1/2', 50.01, 'gasto', false), ('pa2', '2024-06-06', 'WMS SUPERMERCADOS - Parcela 2/2', 50.00, 'gasto', false),
+  ('pa3', '2024-05-10', 'Loja Azul - Parcela 1/3', 50.00, 'gasto', false), ('pa4', '2024-08-20', 'Outra - Parcela 2/2', 50.00, 'gasto', false), ('pa5', '2024-05-11', 'Outra a vista', 50.00, 'gasto', false)) v;
+create function pg_temp.parcelas() returns text language sql as $$ select string_agg(id_externo, ',' order by id_externo) from public.transacoes where motivo = 'Parcela de compra já lançada' $$;
+select public.cruzar(c) from d; select pg_temp.igual('parcelas da compra não somam de novo', pg_temp.parcelas(), 'pa1,pa2');
+select public.cruzar(c) from d; select pg_temp.igual('cruzar de novo mantém as parcelas', pg_temp.parcelas(), 'pa1,pa2');
+update public.gastos set parcelas = 1 where local = 'Atacado Sol'; select public.cruzar(c) from d;
+select pg_temp.igual('compra à vista devolve as parcelas à soma', pg_temp.parcelas(), null::text);
+select pg_temp.igual('parcela devolvida volta a ser gasto', (select tipo from public.transacoes where id_externo = 'pa1'), 'gasto');
+select pg_temp.falha('zero parcelas', $$update public.gastos set parcelas = 0 where local = 'Atacado Sol'$$);
 select pg_temp.sou(2); select pg_temp.falha('lançador coletar', $$select public.coletar_dryver('10000000-0000-0000-0000-000000000001', '{"ganhos":[],"gastos":[]}')$$);
 select pg_temp.sou(5); select pg_temp.falha('estranho coletar', $$select public.coletar_dryver('10000000-0000-0000-0000-000000000001', '{"ganhos":[],"gastos":[]}')$$);
 reset role; set role anon;

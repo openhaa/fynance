@@ -42,3 +42,12 @@ test('ganhos e gastos por mês, sem o que ainda vai vencer', () => {
   a.deepEqual(porMes([m('2026-01-05', 'gasto', '10.5'), m('2026-01-09', 'gasto', 2), m('2026-02-01', 'ganho', 100), m('2026-02-20', 'gasto', 9)], '2026-02-10'),
     { '2026-01': { ganhos: 0, gastos: 12.5 }, '2026-02': { ganhos: 100, gastos: 0 } });
 });
+test('parcelas: uma por mês, somando o total exato', async () => {
+  const { parcelar } = await import('../js/regras.js');
+  const itens = [3.99, 3.99, 6.49, 0.01, 10].map((v, i) => ({ id: i, data: '2026-01-31', local: 'A', valor_total: v, parcelas: 3 }));
+  const l = parcelar([...itens, { id: 9, data: '2026-01-31', local: 'A', valor_total: 5, parcelas: 1 }]);
+  a.equal(l.length, 16); a.deepEqual([...new Set(l.map((x) => x.data))], ['2026-01-31', '2026-02-28', '2026-03-31']);
+  const soma = (f) => Math.round(l.filter((x) => x.parcela && f(x)).reduce((s, x) => s + x.valor_total, 0) * 100) / 100;
+  for (const i of itens) a.equal(soma((x) => x.id === i.id), i.valor_total);
+  a.deepEqual(['1/3', '2/3', '3/3'].map((p) => soma((x) => x.parcela === p)), [8.16, 8.16, 8.16]);
+});

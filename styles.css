@@ -176,7 +176,7 @@ dialog::backdrop{background:var(--cortina)}
 /* Leitura de notas */
 .ler-nota{width:100%;min-height:52px;background:var(--uva);border-color:var(--linha)}.ler-nota:hover{background:var(--uva-hover)}.ler-nota .icone{color:var(--roxo-texto)}
 .nota-lida{display:grid;gap:12px;padding-bottom:20px;border-bottom:1px solid var(--linha-forte)}.nota-lida>.marcar{font-size:1rem}.nota-lida .meio{flex:1;min-width:0;overflow-wrap:anywhere}.dentro-nota{display:grid;gap:12px}
-.avisos-nota{display:grid;gap:4px;color:var(--alerta);font-size:.9375rem}.fecha{display:grid;gap:12px;justify-items:start;font-size:.9375rem}
+.por-mes{align-self:end;padding-bottom:10px}.avisos-nota{display:grid;gap:4px;color:var(--alerta);font-size:.9375rem}.fecha{display:grid;gap:12px;justify-items:start;font-size:.9375rem}
 .itens-nota{border-top:1px solid var(--linha)}.itens-nota li{border-bottom:1px solid var(--linha)}
 .itens-nota summary{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px;color:var(--texto);font-weight:400;list-style:none}.itens-nota summary::-webkit-details-marker{display:none}.itens-nota summary:hover{background:var(--toque)}.itens-nota .nome{overflow-wrap:anywhere}.itens-nota small{grid-column:1/-1}
 .campos-item{display:grid;gap:16px;padding:8px 0 20px}.campos-item .perigo{justify-self:start}
