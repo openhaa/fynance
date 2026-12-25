@@ -19,6 +19,7 @@ grant usage on schema auth, public to authenticated, anon;
 \i banco/013-quem-pagou.sql
 \i banco/014-dividir-pagamento.sql
 \i banco/015-dinheiro-de-outra-pessoa.sql
+\i banco/016-dividas.sql
 create function pg_temp.igual(o text, a anyelement, b anyelement) returns void language plpgsql as $$
 begin if a is distinct from b then raise exception 'FALHOU %: % <> %', o, a, b; end if; raise notice 'ok %', o; end $$;
 create function pg_temp.falha(o text, q text) returns void language plpgsql as $$
@@ -255,6 +256,22 @@ select pg_temp.sou(5); select pg_temp.igual('estranho não vê empresas', (selec
 select pg_temp.falha('estranho grava empresa', $$insert into public.empresas values ('10000000-0000-0000-0000-000000000001', '11222333000262', 'X', null, 'X')$$);
 select pg_temp.sou(2); select pg_temp.falha('lançador coletar', $$select public.coletar_dryver('10000000-0000-0000-0000-000000000001', '{"ganhos":[],"gastos":[]}')$$);
 select pg_temp.sou(5); select pg_temp.falha('estranho coletar', $$select public.coletar_dryver('10000000-0000-0000-0000-000000000001', '{"ganhos":[],"gastos":[]}')$$);
+-- Dívidas: lançador só insere, leitor só lê, e nada disso entra nos movimentos.
+select pg_temp.sou(1); create temp table antes_dividas as select count(*) n from public.movimentos;
+select pg_temp.sou(2); insert into public.dividas (controle_id, pessoa, tipo, credor, valor, id_externo) values ('10000000-0000-0000-0000-000000000001', 'Bia', 'negativacao', 'Loja', 100, 'dv1');
+select pg_temp.falha('dívida em nome de outro usuário', $$insert into public.dividas (controle_id, pessoa, tipo, valor, criado_por) values ('10000000-0000-0000-0000-000000000001', 'Bia', 'outra', 1, '00000000-0000-0000-0000-000000000001')$$);
+select pg_temp.falha('dívida repetida', $$insert into public.dividas (controle_id, pessoa, tipo, valor, id_externo) values ('10000000-0000-0000-0000-000000000001', 'Bia', 'outra', 1, 'dv1')$$);
+with x as (update public.dividas set valor = 1 returning 1) select pg_temp.igual('lançador não edita dívida', (select count(*) from x), 0::bigint);
+with x as (delete from public.dividas returning 1) select pg_temp.igual('lançador não apaga dívida', (select count(*) from x), 0::bigint);
+select pg_temp.sou(5); select pg_temp.igual('estranho não vê dívidas', (select count(*) from public.dividas), 0::bigint);
+select pg_temp.falha('estranho grava dívida', $$insert into public.dividas (controle_id, pessoa, tipo, valor) values ('10000000-0000-0000-0000-000000000001', 'X', 'outra', 1)$$);
+select pg_temp.sou(1); select pg_temp.igual('dívida fora dos movimentos', (select count(*) from public.movimentos), (select n from antes_dividas));
+select pg_temp.falha('data de pagamento sem estar paga', $$update public.dividas set paga_em = current_date where id_externo = 'dv1'$$);
+select pg_temp.falha('conta de outro controle', $$update public.dividas set gasto_id = gen_random_uuid() where id_externo = 'dv1'$$);
+update public.dividas set gasto_id = (select id from public.gastos where controle_id = '10000000-0000-0000-0000-000000000001' limit 1) where id_externo = 'dv1';
+delete from public.gastos where id = (select gasto_id from public.dividas where id_externo = 'dv1');
+select pg_temp.igual('apagar a conta mantém a dívida', (select count(*) from public.dividas where id_externo = 'dv1' and gasto_id is null), 1::bigint);
 reset role; set role anon;
+select pg_temp.falha('anônimo lê dívidas', $$select * from public.dividas$$);
 select pg_temp.falha('anônimo ler', $$select * from public.gastos$$);
 select pg_temp.falha('anônimo iniciar', $$select public.iniciar()$$);

@@ -17,7 +17,7 @@ window.supabase={createClient(url){ if(url.includes('kjigtzybkiuretdvjzfr'))retu
  gastos:[{id:'g1',controle_id:c,data:d(1),local:'Mercado',descricao:'Arroz <b>5kg</b>',quantidade:2,medida:'UN',valor_unitario:10,desconto_total:0,valor_total:20,tipo_custo:'Variável',categoria:'Alimentação',subcategoria:'Básico'},{id:'g2',controle_id:c,data:d(1),local:'Padaria',descricao:'Pão',quantidade:1,medida:'UN',valor_unitario:8,desconto_total:0,valor_total:8,tipo_custo:'Variável',categoria:'Alimentação'}],
  ganhos:[{id:'h1',controle_id:c,data:d(1),local:'Empresa',descricao:'Salário',categoria:'Salário',tipo_ganho:'Fixo',valor:100}],
  transacoes:[{id:'t1',controle_id:c,origem:'fatura',data:d(1),descricao:'PADARIA',valor:8,tipo:'gasto',conferir:true}]};
- T.empresas=[]; T.pagamentos=[]; T.repasses=[]; window.SUG=[]; T.contas=[{controle_id:c,pessoa:'Bia',instituicao:'Itaú'},{controle_id:c,pessoa:'Caio',instituicao:'Nubank'}]; window.T=T; window.R=[];
+ T.empresas=[]; T.pagamentos=[]; T.dividas=[]; T.repasses=[]; window.SUG=[]; T.contas=[{controle_id:c,pessoa:'Bia',instituicao:'Itaú'},{controle_id:c,pessoa:'Caio',instituicao:'Nubank'}]; window.T=T; window.R=[];
  const mov=()=>[...T.gastos.map(g=>({...g,natureza:'gasto',valor:g.valor_total,detalhado:true,conferir:false})),...T.ganhos.map(g=>({...g,natureza:'ganho',detalhado:true})),...T.transacoes.filter(t=>t.tipo!=='ignorar'&&!T.gastos.some(g=>g.transacao_id===t.id)).map(t=>({...t,natureza:t.tipo,local:t.descricao,categoria:'Sem detalhe',detalhado:false}))];
  const q=(t)=>{let f=[],op=null,v=null,r=null;const o={select(){return o},order(){return o},limit(){return o},eq(a,b){f.push(x=>x[a]===b);return o},in(a,b){f.push(x=>b.includes(x[a]));return o},range(a,b){r=[a,b];return o},
   insert(x){op='i';v=x;return o},update(x){op='u';v=x;return o},delete(){op='d';return o},upsert(x){op='i';v=x;return o},
@@ -177,6 +177,17 @@ try {
   await aba(p, 'Resumo'); await p.getByText('Em atraso: R$ 404,50 em 1 conta').waitFor(); await p.getByText('Venceu há 40 dias').waitFor(); if (pasta) await p.screenshot({ path: `${pasta}/atraso-resumo.png`, fullPage: true });
   await aba(p, 'Métricas'); await p.getByText('Contas em atraso').waitFor(); await p.getByText('Ver as pagas com atraso').click(); await p.getByText('paga 3 dias depois').waitFor(); if (pasta) await p.screenshot({ path: `${pasta}/atraso-metricas.png`, fullPage: true });
   await aba(p, 'Gastos'); await p.getByText('Paga com 3 dias de atraso').waitFor(); if (pasta) await p.screenshot({ path: `${pasta}/atraso-gastos.png` });
+  // Dívidas: a conta ligada conta uma vez, o que pode ser repetido fica fora do total, e a conta em atraso aparece junto.
+  await aba(p, 'Dívidas'); await p.getByRole('heading', { name: 'Contas em atraso' }).waitFor();
+  const divida = async (campos, tipo, antes) => { await p.getByRole('button', { name: 'Lançar dívida' }).click(); await p.getByLabel('Tipo').selectOption(tipo); for (const [n, x] of Object.entries(campos)) await p.getByLabel(n, { exact: true }).fill(x); await antes?.(); await p.getByRole('button', { name: 'Salvar' }).click(); await p.locator('dialog').waitFor({ state: 'hidden' }); };
+  await divida({ 'Quem deve': 'Bia', 'Valor (R$)': '1.000,50', Credor: 'Banco Exemplo', Vencimento: '2024-01-10' }, 'negativacao'); await p.getByText('Banco Exemplo').waitFor();
+  await divida({ 'Quem deve': 'Bia', 'Valor (R$)': '300', 'Cartório': '1º Tabelião de Exemplo' }, 'protesto', () => p.getByLabel(/Somar no total/).uncheck()); await p.getByText('Credor não informado').waitFor();
+  await divida({ 'Quem deve': 'Caio', 'Valor (R$)': '420', Credor: 'Amiga da faculdade' }, 'outra', () => p.getByLabel('Conta já lançada em Gastos').selectOption('a1')); await p.getByText('Amiga da faculdade').waitFor();
+  const numerosD = await p.locator('.numeros').innerText(); assert.match(numerosD, /R\$\s1\.420,50/); assert.match(numerosD, /R\$\s300,00 ficaram fora/); assert.equal(await p.getByRole('heading', { name: 'Contas em atraso' }).count(), 0);
+  if (pasta) for (const t of ['claro', 'escuro']) for (const w of [390, 1200]) { await p.evaluate((x) => TEMA.definir(x), t); await p.setViewportSize({ width: w, height: 900 }); await p.waitForTimeout(250); await p.screenshot({ path: `${pasta}/dividas-${t}-${w}.png`, fullPage: true }); }
+  await p.setViewportSize({ width: 390, height: 800 }); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'rolagem lateral em Dívidas');
+  await p.getByRole('button', { name: 'Editar Banco Exemplo' }).click(); if (pasta) await p.waitForTimeout(400); if (pasta) await p.screenshot({ path: `${pasta}/divida-editar.png` }); await p.getByLabel('Situação').selectOption('paga'); await p.getByLabel('Paga em').fill(daqui(0)); await p.getByRole('button', { name: 'Salvar' }).click(); await p.getByText('Dívidas pagas (1)').waitFor();
+  await p.evaluate(() => { T.dividas = []; TEMA.definir('auto'); });
   // QR Code: a câmera lê, a Fazenda entrega os itens, e só o texto novo pede nome. Da segunda vez, a nota já está lançada.
   const daFazenda = { ...multa, tipo: 'compra', local: 'LOJA LTDA', vencimento: null, data: daqui(-1), total: 6.5, desconto_geral: 0.5, pagamento: 'Crédito', pago: true, chave: chaveQR, itens: [{ texto: 'REF COLA 2L', quantidade: 1, medida: 'UN', valor_unitario: 7, valor: 7, desconto: 0 }] };
   const camera = async (respostas) => { await p.evaluate((x) => { LER.push(...x.map((y) => () => y)); }, respostas); await p.getByRole('button', { name: 'Lançar gasto' }).first().click(); await p.getByRole('button', { name: 'Ler nota por QR Code ou foto' }).click(); if (pasta) await p.screenshot({ path: `${pasta}/qr-escolher.png` }); await p.getByRole('button', { name: 'Ler QR Code da nota' }).click(); };
@@ -203,6 +214,6 @@ try {
   const [l] = await abrir('lancador', 1200);
   assert.equal(await l.getByRole('navigation').getByRole('button', { name: /Importar|Conferir/ }).count(), 0);
   await aba(l, 'Gastos'); assert.equal(await l.getByRole('button', { name: /^Editar/ }).count(), 0); assert.equal(await l.getByRole('button', { name: 'Lançar gasto' }).count(), 1);
-  const [r] = await abrir('leitor', 1200); await aba(r, 'Gastos'); assert.equal(await r.getByRole('button', { name: 'Lançar gasto' }).count(), 0);
+  const [r] = await abrir('leitor', 1200); await aba(r, 'Dívidas'); assert.equal(await r.getByRole('button', { name: 'Lançar dívida' }).count(), 0); await aba(r, 'Gastos'); assert.equal(await r.getByRole('button', { name: 'Lançar gasto' }).count(), 0);
   console.log('telas ok');
 } finally { await nav.close(); srv.close(); }
