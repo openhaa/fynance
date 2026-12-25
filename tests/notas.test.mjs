@@ -1,0 +1,56 @@
+import test from 'node:test'; import assert from 'node:assert/strict';
+import { chaveValida, aprender, vocabulario, preparar, marcarRepetidas, linhas, conferir, soma, repartir, valorItem } from '../js/notas.js';
+
+const montar = (p) => { const s = [...p].reverse().reduce((x, n, i) => x + n * (2 + (i % 8)), 0), d = 11 - (s % 11); return p + (d > 9 ? 0 : d); };
+const CNPJ = '11222333000181', CHAVE = montar(`352612${CNPJ}65001000000123112345678`.padEnd(43, '0'));
+const item = (o) => ({ texto: 'X', nome: 'X', quantidade: 1, medida: 'UN', valor_unitario: 1, valor: 1, desconto: 0, categoria: 'Alimentação', subcategoria: null, ...o });
+const doc = (o) => ({ tipo: 'compra', local: 'Mercado', cnpj: CNPJ, data: '2026-12-10', vencimento: null, total: null, desconto_geral: 0, pagamento: 'Crédito', parcelas: null, pago: true, chave: null, alerta: null, itens: [item()], ...o });
+const nada = aprender([]), HOJE = '2026-12-24';
+
+test('chave: confere o dígito e recusa número mal lido', () => {
+  assert.equal(chaveValida(CHAVE.replace(/(.{4})/g, '$1 ')), CHAVE);
+  assert.equal(chaveValida(CHAVE.slice(0, 20) + ((Number(CHAVE[20]) + 1) % 10) + CHAVE.slice(21)), null);
+  assert.equal(chaveValida('123'), null); assert.equal(chaveValida(null), null);
+});
+test('itens por peso e com desconto fecham com o total', () => {
+  const n = preparar(doc({ total: 32.19, itens: [item({ quantidade: 1.052, medida: 'KG', valor_unitario: 12.98, valor: 13.65 }), item({ quantidade: 0.47, medida: 'KG', valor_unitario: 47.43, valor: 22.29, desconto: 3.75 })] }), nada, HOJE);
+  assert.equal(soma(n.itens), 32.19);
+});
+test('quando a conta não bate, vale o valor cobrado na linha', () => {
+  const n = preparar(doc({ itens: [item({ quantidade: 3, valor_unitario: 3.33, valor: 10 }), item({ quantidade: null, valor_unitario: null, valor: 5 })] }), nada, HOJE);
+  assert.deepEqual(n.itens.map(valorItem), [10, 5]);
+});
+test('desconto no total é repartido sem perder centavos', () => {
+  const n = preparar(doc({ total: 9, desconto_geral: 1, itens: [item({ valor_unitario: 3.33, valor: 3.33 }), item({ valor_unitario: 3.33, valor: 3.33 }), item({ valor_unitario: 3.34, valor: 3.34 })] }), nada, HOJE);
+  assert.equal(soma(n.itens), 9);
+  assert.equal(soma(repartir(Array.from({ length: 7 }, () => ({ quantidade: 1, valor_unitario: 0.05, desconto: 0 })), 0.03)), 0.32);
+});
+test('orçamento e gasto de outra pessoa não vêm marcados', () => {
+  assert.equal(preparar(doc({ tipo: 'orcamento' }), nada, HOJE).usar, false); assert.equal(preparar(doc({ tipo: 'outro' }), nada, HOJE).usar, false);
+  assert.equal(preparar(doc(), nada, HOJE).usar, true); assert.equal(preparar(doc({ itens: [] }), nada, HOJE).usar, false);
+});
+test('conta entra no vencimento; data ilegível vira hoje, com aviso', () => {
+  assert.equal(preparar(doc({ tipo: 'conta', vencimento: '2027-02-10' }), nada, HOJE).data, '2027-02-10');
+  const n = preparar(doc({ data: '2026-02-31' }), nada, HOJE); assert.equal(n.data, HOJE); assert.match(n.avisos.join(), /data/);
+});
+test('aprende o nome, a classificação e a loja das notas salvas', () => {
+  const g = [{ data: '2026-12-01', descricao: 'Pão Francês', local: 'São Vicente', categoria: 'Alimentação', subcategoria: 'Pão', tipo_custo: 'Variável', medida: 'KG', fonte: 'nota', id_externo: `${CHAVE}|1|PAO FRANCES KG`, valor_total: 5 }];
+  const n = preparar(doc({ chave: CHAVE, local: 'Outra razão social', itens: [item({ texto: 'PAO  FRANCES KG', nome: 'Pãozinho', categoria: 'Padaria' })] }), aprender(g), HOJE);
+  assert.equal(n.local, 'São Vicente'); assert.equal(n.itens[0].nome, 'Pão Francês'); assert.equal(n.itens[0].subcategoria, 'Pão'); assert.equal(n.itens[0].categoria, 'Alimentação');
+  assert.deepEqual(vocabulario(g), { nomes: ['Pão Francês'], locais: ['São Vicente'], categorias: ['Alimentação > Pão'] });
+});
+test('não lança duas vezes a mesma compra', () => {
+  const n = preparar(doc({ chave: CHAVE, total: 1 }), nada, HOJE);
+  const [a, b] = marcarRepetidas([n, n], []); assert.equal(a.usar, true); assert.equal(b.usar, false);
+  assert.equal(marcarRepetidas([n], [{ fonte: 'nota', id_externo: `${CHAVE}|1|X`, data: '2020-01-01', local: 'Y', valor_total: 9 }])[0].usar, false);
+  assert.equal(marcarRepetidas([n], [{ fonte: 'dryver', data: '2026-12-10', local: 'Posto', valor_total: 1 }])[0].usar, false);
+  const partes = [0.4, 0.6].map((v) => ({ fonte: 'planilha', data: '2026-12-10', local: 'Mercado', valor_total: v }));
+  assert.match(marcarRepetidas([n], partes)[0].avisos[0], /Mercado/);
+  assert.equal(marcarRepetidas([n], [{ fonte: 'manual', data: '2026-12-11', local: 'Mercado', valor_total: 1 }])[0].usar, true);
+});
+test('linhas têm identificador único e a conferência aponta o que falta', () => {
+  const n = preparar(doc({ itens: [item(), item(), item({ categoria: '' })] }), nada, HOJE), l = linhas(n, 'c');
+  assert.equal(new Set(l.map((x) => x.id_externo)).size, 3); assert.equal(l[0].pagamento, 'Crédito');
+  assert.match(conferir(n), /categoria/); n.itens[2].categoria = 'Bebida'; assert.equal(conferir(n), null);
+  assert.match(conferir(preparar(doc({ itens: [item({ valor: null, valor_unitario: null })] }), nada, HOJE)), /valor/);
+});

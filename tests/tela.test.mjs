@@ -23,7 +23,11 @@ window.supabase={createClient(url){ if(url.includes('kjigtzybkiuretdvjzfr'))retu
   insert(x){op='i';v=x;return o},update(x){op='u';v=x;return o},delete(){op='d';return o},upsert(x){op='i';v=x;return o},
   then(res){let b=t==='movimentos'?mov():T[t]; if(op==='i'){const l=[].concat(v).map(x=>({id:'n'+(++n),...x,valor_total:x.valor_total??(x.quantidade*x.valor_unitario-(x.desconto_total||0))}));T[t].push(...l);return res({data:l,error:null})}
    let s=b.filter(x=>f.every(g=>g(x))); if(op==='u')s.forEach(x=>Object.assign(x,v)); if(op==='d')T[t]=b.filter(x=>!s.includes(x)); if(r)s=s.slice(r[0],r[1]+1); res({data:s,error:null})}};return o};
- return {from:q,rpc:async(nome,a)=>{R.push([nome,a]); if(nome==='coletar_dryver'){await new Promise(r=>setTimeout(r,window.ESPERA||0)); if(window.FALHA)return {data:null,error:{message:window.FALHA}}; const antes=T.ganhos.length+T.gastos.length, em=new Date().toISOString(); for(const [t,k] of [['ganhos','valor'],['gastos','valor_total']])for(const l of a.dados[t])if(!T[t].some(x=>x.id_externo===l.id_externo))T[t].push({id:'d'+l.id_externo,controle_id:c,fonte:'dryver',criado_em:em,...l,[k]:l.valor??l.quantidade*l.valor_unitario}); const novo=T.ganhos.length+T.gastos.length>antes; return {data:{ganhos:novo?1:0,gastos:novo?1:0,atualizados:0,removidos:0},error:null}} return {data:nome==='iniciar'?{pode_criar:true,gestor:${papel === 'dono'}}:nome==='criar_convite'?'a'.repeat(64):nome==='cruzar'?0:null,error:null}},
+ const it=(texto,nome,quantidade,medida,valor_unitario,valor,desconto=0)=>({texto,nome,quantidade,medida,valor_unitario,valor,desconto,categoria:'Mercearia',subcategoria:null});
+ const NOTA={tipo:'compra',local:'Mercado',cnpj:null,data:d(2),vencimento:null,total:31.03,desconto_geral:0,pagamento:'Crédito',parcelas:null,pago:true,chave:null,alerta:null,itens:[it('ARROZ 5KG <i>','Arroz <b>5kg</b>',1,'UN',24.9,24.9,1.9),it('QJO MUSS KG','Queijo Mussarela',0.206,'KG',39,8.03)]};
+ window.LER=[()=>({documentos:[NOTA,{...NOTA,tipo:'orcamento',local:'Elétrica',total:12,itens:[it('FIO','Fio',2,'METROS',6,12)]}]}),()=>({erro:'Muitas leituras seguidas.'}),()=>({documentos:[{...NOTA,local:'Padaria',total:9,itens:[it('PAO','Pão',1,'UN',10,10)]}]})];
+ const functions={invoke:async(nome,{body})=>{R.push([nome,body]);await new Promise(r=>setTimeout(r,window.ESPERA||0));const x=LER.shift()();return x.erro?{data:null,error:{message:'non-2xx',context:{json:async()=>x}}}:{data:x,error:null}}};
+ return {from:q,functions,rpc:async(nome,a)=>{R.push([nome,a]); if(nome==='coletar_dryver'){await new Promise(r=>setTimeout(r,window.ESPERA||0)); if(window.FALHA)return {data:null,error:{message:window.FALHA}}; const antes=T.ganhos.length+T.gastos.length, em=new Date().toISOString(); for(const [t,k] of [['ganhos','valor'],['gastos','valor_total']])for(const l of a.dados[t])if(!T[t].some(x=>x.id_externo===l.id_externo))T[t].push({id:'d'+l.id_externo,controle_id:c,fonte:'dryver',criado_em:em,...l,[k]:l.valor??l.quantidade*l.valor_unitario}); const novo=T.ganhos.length+T.gastos.length>antes; return {data:{ganhos:novo?1:0,gastos:novo?1:0,atualizados:0,removidos:0},error:null}} return {data:nome==='iniciar'?{pode_criar:true,gestor:${papel === 'dono'}}:nome==='criar_convite'?'a'.repeat(64):nome==='cruzar'?0:null,error:null}},
  auth:{getSession:async()=>({data:{session:logado?{user:u}:null}}),signInWithPassword:async({password})=>password==='certa'?(logado=true,{data:{},error:null}):{data:null,error:{message:'Invalid login credentials'}},signOut:async()=>({}),onAuthStateChange(){}}}}};`;
 const nav = await chromium.launch(); const pasta = process.argv[2];
 async function abrir(papel, w) {
@@ -75,6 +79,33 @@ try {
   if (pasta) { await p.waitForTimeout(4000); await p.screenshot({ path: `${pasta}/dryver-ganhos.png` }); await p.setViewportSize({ width: 1200, height: 800 }); await p.screenshot({ path: `${pasta}/dryver-ganhos-pc.png` }); await p.setViewportSize({ width: 390, height: 800 }); }
   await p.getByRole('button', { name: 'Fechar o resumo da coleta' }).click(); await p.locator('.coleta').waitFor({ state: 'hidden' });
   await aba(p, 'Importar'); await p.getByText('Já coletado').waitFor(); await p.getByRole('button', { name: 'Desconectar' }).click(); await p.getByLabel('E-mail do Dryver').waitFor();
+  // Nota: PDF de duas páginas, com falha em uma, conferência e gravação.
+  const { PDFDocument } = createRequire(import.meta.url)('../vendor/pdf-lib.min.js'); const pdf = await PDFDocument.create(); pdf.addPage(); pdf.addPage();
+  await aba(p, 'Gastos'); await p.getByRole('button', { name: 'Lançar gasto' }).first().click(); await p.getByRole('button', { name: 'Ler nota por foto ou PDF' }).click();
+  await p.getByLabel(/Tirar foto/).setInputFiles({ name: 'notas.pdf', mimeType: 'application/pdf', buffer: Buffer.from(await pdf.save()) });
+  await p.getByText('Muitas leituras seguidas.').waitFor(); if (pasta) await p.screenshot({ path: `${pasta}/nota-lendo.png` });
+  await p.getByRole('button', { name: 'Tentar de novo' }).click(); await p.getByText('Os itens fecham com o total da nota: R$ 31,03').waitFor();
+  const lidas = await p.evaluate(() => R.filter(([n]) => n === 'ler-nota').map(([, b]) => b));
+  assert.equal(lidas.length, 3); assert.equal(lidas[0].partes.length, 1); assert.equal(lidas[0].partes[0].tipo, 'application/pdf'); assert.ok(lidas[0].nomes.includes('Pão'));
+  assert.deepEqual(await p.locator('.nota-lida > .marcar input').evaluateAll((l) => l.map((x) => x.checked)), [true, false, true]);
+  await p.getByRole('button', { name: 'Repartir R$ 1,00 como desconto' }).click(); await p.getByText('Os itens fecham com o total da nota: R$ 9,00').waitFor();
+  assert.match(await p.locator('.rodape .total').textContent(), /3 itens: R\$\s40,03/);
+  if (pasta) for (const t of ['claro', 'escuro']) for (const w of [390, 1200]) { await p.evaluate((x) => TEMA.definir(x), t); await p.setViewportSize({ width: w, height: 800 }); await p.waitForTimeout(300); await p.screenshot({ path: `${pasta}/nota-${t}-${w}.png` }); }
+  await p.evaluate(() => TEMA.definir('auto')); await p.setViewportSize({ width: 390, height: 800 });
+  // Fechar não perde a leitura.
+  await p.getByRole('button', { name: 'Fechar' }).click(); await p.getByRole('button', { name: 'Lançar gasto' }).first().click(); if (pasta) await p.screenshot({ path: `${pasta}/nota-continuar.png` });
+  await p.getByRole('button', { name: 'Continuar a nota enviada' }).click();
+  await p.getByText('Queijo Mussarela').click(); if (pasta) await p.screenshot({ path: `${pasta}/nota-item.png` });
+  const item = p.locator('.itens-nota li', { hasText: 'Queijo Mussarela' }); await item.getByLabel('Quantidade').fill('abc'); await p.getByRole('button', { name: 'Salvar' }).click(); await p.getByText(/Confira a quantidade de Queijo/).waitFor();
+  await item.getByLabel('Quantidade').fill('0,206'); await p.getByRole('button', { name: 'Salvar' }).click(); await p.getByText('3 itens salvos.').waitFor();
+  const salvas = await p.evaluate(() => T.gastos.filter((g) => g.fonte === 'nota'));
+  assert.deepEqual(salvas.map((g) => [g.descricao, g.categoria, g.desconto_total]), [['Arroz <b>5kg</b>', 'Mercearia', 1.9], ['Queijo Mussarela', 'Mercearia', 0], ['Pão', 'Alimentação', 1]]);
+  assert.equal(await p.evaluate(() => R.at(-1)[0]), 'cruzar');
+  await p.evaluate(() => { T.gastos = T.gastos.filter((g) => g.fonte !== 'nota'); });
+  // Foto: reduzida no aparelho antes de enviar.
+  await p.evaluate(() => { LER.push(() => ({ documentos: [] })); }); await p.getByRole('button', { name: 'Lançar gasto' }).first().click(); await p.getByRole('button', { name: 'Ler nota por foto ou PDF' }).click();
+  await p.getByLabel(/Tirar foto/).setInputFiles(new URL('../assets/icone-512.png', import.meta.url).pathname); await p.getByText('Não encontrei nenhuma nota').waitFor();
+  assert.equal(await p.evaluate(() => R.at(-1)[1].partes[0].tipo), 'image/jpeg'); await p.getByRole('button', { name: 'Fechar' }).click();
   await aba(p, 'Pessoas'); if (pasta) await p.screenshot({ path: `${pasta}/pessoas.png`, fullPage: true });
   await p.getByRole('button', { name: 'Gerar convite', exact: true }).click(); assert.match(await p.getByLabel('Link do convite').inputValue(), /#convite=a{64}$/);
   await p.getByRole('button', { name: 'Fechar' }).click();

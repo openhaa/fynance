@@ -15,6 +15,7 @@ function traduz(e) {
     [/at least (\d+) char|weak/i, 'Use uma senha mais longa, com letras e números.'],
     [/Failed to fetch|NetworkError|Load failed/i, 'Sem conexão com a internet.'],
     [/row-level security|permission denied/i, 'Seu acesso não permite esta ação.'],
+    [/duplicate key/i, 'Esta nota já foi lançada.'],
     [/check constraint/i, 'Há um valor fora do permitido. Confira os campos.'],
   ].find(([r]) => r.test(m));
   return new Error(t ? t[1] : m);
@@ -44,6 +45,13 @@ export async function todos(tabela, c, colunas = '*', filtro = {}) {
   const tudo = await pagina(0);
   for (let n = 1; tudo.length === n * 1000; n += 4) for (const parte of await Promise.all([0, 1, 2, 3].map((i) => pagina(n + i)))) tudo.push(...parte);
   return tudo;
+}
+// A função responde { erro } em português quando não consegue ler.
+export async function lerNota(corpo) {
+  const { data, error } = await sb.functions.invoke('ler-nota', { body: corpo });
+  if (!error) return data;
+  let erro; try { erro = (await error.context.json()).erro; } catch { /* sem resposta da função */ }
+  throw erro ? new Error(erro) : traduz(/Failed to send/i.test(error.message) ? 'Failed to fetch' : 'Não consegui ler agora. Tente de novo.');
 }
 export const inserir = (t, linha) => ok(sb.from(t).insert(linha));
 async function umaLinha(p) { if (!(await ok(p)).length) throw new Error('Seu acesso não permite esta ação.'); }

@@ -1,0 +1,117 @@
+// Regras da leitura de notas, testadas em tests/notas.test.mjs. A leitura da foto fica em supabase/functions/ler-nota.
+import { reais, dataBR, hojeISO, semAcento } from './regras.js';
+
+export const centavos = (n) => Math.round((Number(n) + Number.EPSILON) * 100 + 1e-7) / 100;
+export const valorItem = (i) => centavos(centavos(i.quantidade * i.valor_unitario) - i.desconto);
+export const soma = (itens) => centavos(itens.reduce((s, i) => s + valorItem(i), 0));
+const perto = (a, b, folga = 0.011) => Math.abs(a - b) < folga;
+const dataValida = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d || '') && !Number.isNaN(Date.parse(d)) && new Date(d).toISOString().startsWith(d);
+
+// Chave da NFC-e: 44 números, com o último calculado dos outros 43. Protege contra número mal lido.
+export function chaveValida(t) {
+  const c = String(t || '').replace(/\D/g, '');
+  if (c.length !== 44) return null;
+  const s = [...c.slice(0, 43)].reverse().reduce((x, n, i) => x + n * (2 + (i % 8)), 0), d = 11 - (s % 11);
+  return Number(c[43]) === (d > 9 ? 0 : d) ? c : null;
+}
+
+// O que as notas já salvas ensinam: o nome que a pessoa deu a cada texto e a cada loja (o CNPJ está na chave).
+export function aprender(gastos) {
+  const itens = new Map(), textos = new Map(), lojas = new Map();
+  for (const g of [...gastos].sort((a, b) => b.data.localeCompare(a.data))) {
+    const nome = semAcento(g.descricao); if (!itens.has(nome)) itens.set(nome, g);
+    if (g.fonte !== 'nota' || !g.id_externo) continue;
+    const [chave, , ...resto] = g.id_externo.split('|'), texto = semAcento(resto.join('|'));
+    if (texto && !textos.has(texto)) textos.set(texto, g.descricao);
+    if (chaveValida(chave) && !lojas.has(chave.slice(6, 20))) lojas.set(chave.slice(6, 20), g.local);
+  }
+  return { itens, textos, lojas };
+}
+
+// Listas enviadas para a leitura, das mais usadas para as menos usadas.
+export function vocabulario(gastos) {
+  const contar = (f, max) => {
+    const n = new Map(); for (const g of gastos) { const v = f(g); if (v) n.set(v, (n.get(v) || 0) + 1); }
+    return [...n].sort((a, b) => b[1] - a[1]).slice(0, max).map(([v]) => v);
+  };
+  return { nomes: contar((g) => g.medida !== 'PARCELA' && g.fonte !== 'dryver' && g.descricao, 800), locais: contar((g) => g.local, 150),
+    categorias: contar((g) => g.categoria && `${g.categoria}${g.subcategoria ? ` > ${g.subcategoria}` : ''}`, 200) };
+}
+
+export function classificarItem(item, sabe) {
+  const a = sabe.itens.get(semAcento(item.nome));
+  return a ? { ...item, categoria: a.categoria, subcategoria: a.subcategoria || '', tipo_custo: a.tipo_custo } : item;
+}
+
+function lerItem(i, sabe) {
+  const quantidade = i.quantidade > 0 ? i.quantidade : 1;
+  let unitario = i.valor_unitario ?? (i.valor ?? 0) / quantidade;
+  // Quando os dois não batem, vale o valor cobrado na linha.
+  if (i.valor != null && !perto(centavos(quantidade * unitario), i.valor, 0.001)) unitario = Number((i.valor / quantidade).toFixed(6));
+  unitario = Math.max(0, unitario);
+  return classificarItem({ texto: String(i.texto || '').replace(/\s+/g, ' ').trim(), nome: sabe.textos.get(semAcento(i.texto || '').replace(/\s+/g, ' ').trim()) || i.nome || i.texto || 'Item', quantidade, medida: i.medida || 'UN', valor_unitario: unitario,
+    desconto: Math.min(Math.max(0, i.desconto || 0), centavos(quantidade * unitario)), categoria: i.categoria || '', subcategoria: i.subcategoria || '', tipo_custo: 'Variável', falta: i.valor == null && i.valor_unitario == null }, sabe);
+}
+
+// Reparte o desconto do total entre os itens, sem perder centavos.
+export function repartir(itens, desconto) {
+  const total = soma(itens); if (!(total > 0) || desconto <= 0 || desconto > total) return itens;
+  let resta = desconto;
+  const novos = itens.map((i) => { const d = Math.min(centavos(desconto * valorItem(i) / total), valorItem(i), centavos(resta)); resta = centavos(resta - d); return { ...i, desconto: centavos(i.desconto + d) }; });
+  for (const i of novos) { if (resta <= 0) break; const d = Math.min(resta, valorItem(i)); i.desconto = centavos(i.desconto + d); resta = centavos(resta - d); }
+  return novos;
+}
+
+// Prepara um documento lido para a tela de conferência.
+export function preparar(doc, sabe, hoje = hojeISO()) {
+  const chave = chaveValida(doc.chave), avisos = [];
+  let itens = (doc.itens || []).map((i) => lerItem(i, sabe)), usar = itens.length > 0;
+  if (doc.desconto_geral > 0 && doc.total != null && perto(soma(itens) - doc.total, doc.desconto_geral, 0.03)) itens = repartir(itens, centavos(soma(itens) - doc.total));
+  const lida = doc.tipo === 'conta' && dataValida(doc.vencimento) ? doc.vencimento : doc.data, data = dataValida(lida) ? lida : hoje;
+  if (doc.tipo === 'orcamento') { avisos.push('É um pedido ou orçamento, sem prova de pagamento.'); usar = false; }
+  else if (doc.tipo === 'outro') { avisos.push('Parece não ser um gasto seu.'); usar = false; }
+  else if (doc.pago === false) avisos.push('Sem prova de pagamento.');
+  if (!dataValida(lida)) avisos.push('Não consegui ler a data. Coloquei a de hoje.');
+  else if (data > hoje && doc.tipo !== 'conta') avisos.push('A data está no futuro.');
+  if (doc.parcelas > 1) avisos.push(`Compra em ${doc.parcelas} parcelas. Elas podem aparecer também na fatura.`);
+  if (doc.alerta) avisos.push(doc.alerta);
+  const local = (chave && sabe.lojas.get(chave.slice(6, 20))) || doc.local || '';
+  return { chave: chave || [String(doc.cnpj || '').replace(/\D/g, '') || semAcento(local), data, doc.total ?? soma(itens)].join('_').replace(/\|/g, ' '), local, data, total: doc.total, pagamento: doc.pagamento || '', avisos, itens, usar };
+}
+
+// Procura a mesma compra entre os gastos detalhados e entre as outras notas do envio.
+export function marcarRepetidas(notas, gastos) {
+  const chaves = new Set(gastos.filter((g) => g.fonte === 'nota' && g.id_externo).map((g) => g.id_externo.split('|')[0])), compras = new Map();
+  for (const g of gastos) { const k = `${g.data}|${g.local}`; compras.set(k, (compras.get(k) || 0) + Number(g.valor_total)); }
+  const vistas = new Set();
+  return notas.map((n) => {
+    const total = n.total ?? soma(n.itens); let aviso;
+    if (chaves.has(n.chave)) aviso = 'Esta nota já foi lançada.';
+    else if (vistas.has(n.chave)) aviso = 'Está repetida neste envio.';
+    else if (total > 0) {
+      const inteira = [...compras].find(([k, v]) => k.startsWith(n.data) && perto(v, total));
+      const uma = gastos.find((g) => g.data === n.data && perto(Number(g.valor_total), total));
+      if (inteira || uma) aviso = `Já existe um gasto de ${reais(total)} em ${dataBR(n.data)}, em ${inteira ? inteira[0].slice(11) : uma.local}.`;
+    }
+    vistas.add(n.chave);
+    return aviso ? { ...n, usar: false, avisos: [aviso, ...n.avisos] } : n;
+  });
+}
+
+// O texto impresso fica no identificador: é ele que ensina o nome na próxima nota.
+export const linhas = (nota, controle) => nota.itens.map((i, n) => ({ controle_id: controle, fonte: 'nota', id_externo: `${nota.chave}|${n + 1}|${i.texto.slice(0, 160)}`, data: nota.data, local: nota.local.trim(), descricao: i.nome.trim(),
+  quantidade: i.quantidade, medida: i.medida.trim() || 'UN', valor_unitario: i.valor_unitario, desconto_total: i.desconto, tipo_custo: i.tipo_custo, categoria: i.categoria.trim(), subcategoria: i.subcategoria.trim() || null, pagamento: nota.pagamento || null }));
+
+export function conferir(nota) {
+  if (!nota.local.trim()) return 'Preencha o local.';
+  if (!dataValida(nota.data)) return 'Preencha a data.';
+  for (const i of nota.itens) {
+    const nome = i.nome.trim() || i.texto || 'sem nome';
+    if (!i.nome.trim()) return `Preencha o nome do item ${nome}.`;
+    if (!i.categoria.trim()) return `Escolha a categoria de ${nome}.`;
+    if (!(i.quantidade > 0)) return `Confira a quantidade de ${nome}.`;
+    if (!(i.valor_unitario >= 0) || i.falta) return `Preencha o valor de ${nome}.`;
+    if (!(i.desconto >= 0) || i.desconto > centavos(i.quantidade * i.valor_unitario)) return `Confira o desconto de ${nome}.`;
+  }
+  return null;
+}

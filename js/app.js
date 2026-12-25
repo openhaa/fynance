@@ -2,6 +2,7 @@ import * as db from './dados.js';
 import { h, icone, botaoIcone, marca, seletorTema, nomeMes, somaMes } from './ui.js';
 import { telaResumo } from './tela-resumo.js';
 import { telaMetricas } from './tela-metricas.js';
+import { abrirNota, notaPendente } from './tela-nota.js';
 import * as dryver from './dryver.js';
 import { candidatos, reais, dataBR, hojeISO, semAcento, numero, PAPEIS, podeLancar, podeEditar, lerNubank, lerPacote } from './regras.js';
 
@@ -198,6 +199,9 @@ const unicos = (lista, c) => [...new Set(lista.map((l) => l[c]).filter(Boolean))
 const sugestoes = (id, vs) => h('datalist', { id }, vs.map((v) => h('option', { value: v })));
 const br = (n) => (n == null ? '' : String(Number(n)).replace('.', ','));
 
+const lerNota = () => abrirNota(E, { abrirJanela, avisar, tentar, unicos, sugestoes, recarregar, fechar: () => janela.close(),
+  aberta: (titulo) => janela.open && (titulo ? $('#titulo-janela').textContent === titulo : /nota/.test($('#titulo-janela').textContent)) });
+
 function editar(tabela, l = null) {
   const gasto = tabela === 'gastos', v = l || {}, base = E[tabela];
   const exigir = (t, nome) => { const n = numero(t); if (n === null || n < 0) throw new Error(`Confira o campo ${nome}.`); return n; };
@@ -233,7 +237,7 @@ function editar(tabela, l = null) {
       if (a) { f.elements.categoria.value = a.categoria; f.elements.subcategoria.value = a.subcategoria || ''; f.elements.medida.value = a.medida; f.elements.tipo.value = a.tipo_custo; }
     });
   }
-  abrirJanela(l ? 'Editar' : gasto ? 'Lançar gasto' : 'Lançar ganho', f);
+  abrirJanela(l ? 'Editar' : gasto ? 'Lançar gasto' : 'Lançar ganho', gasto && !l && h('button', { type: 'button', class: 'ler-nota', onclick: lerNota }, icone('foto'), h('span', {}, notaPendente(E.atual.id) ? 'Continuar a nota enviada' : 'Ler nota por foto ou PDF')), f);
 }
 
 function telaConferir() {

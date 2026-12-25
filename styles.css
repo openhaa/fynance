@@ -173,6 +173,14 @@ dialog::backdrop{background:var(--cortina)}
 .rodape .total{flex:1;font-size:1.125rem;font-weight:600}.rodape .forte{min-width:112px;margin-left:auto}
 .mais-opcoes{display:grid;margin:-12px}.mais-opcoes button{justify-content:flex-start;gap:14px;min-height:52px;padding:0 12px;border:0;background:none}.mais-opcoes button:hover{background:var(--elevado)}.mais-opcoes .icone{color:var(--fraco)}.mais-opcoes .conta-itens{margin-left:auto}
 
+/* Leitura de notas */
+.ler-nota{width:100%;min-height:52px;background:var(--uva);border-color:var(--linha)}.ler-nota:hover{background:var(--uva-hover)}.ler-nota .icone{color:var(--roxo-texto)}
+.nota-lida{display:grid;gap:12px;padding-bottom:20px;border-bottom:1px solid var(--linha-forte)}.nota-lida>.marcar{font-size:1rem}.nota-lida .meio{flex:1;min-width:0;overflow-wrap:anywhere}.dentro-nota{display:grid;gap:12px}
+.avisos-nota{display:grid;gap:4px;color:var(--alerta);font-size:.9375rem}.fecha{display:grid;gap:12px;justify-items:start;font-size:.9375rem}
+.itens-nota{border-top:1px solid var(--linha)}.itens-nota li{border-bottom:1px solid var(--linha)}
+.itens-nota summary{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px;color:var(--texto);font-weight:400;list-style:none}.itens-nota summary::-webkit-details-marker{display:none}.itens-nota summary:hover{background:var(--toque)}.itens-nota .nome{overflow-wrap:anywhere}.itens-nota small{grid-column:1/-1}
+.campos-item{display:grid;gap:16px;padding:8px 0 20px}.campos-item .perigo{justify-self:start}
+
 /* Histórico de preço */
 .numeros{display:grid;gap:0}.numeros div{display:grid;grid-template-columns:1fr auto;gap:0 12px;padding:10px 0;border-bottom:1px solid var(--linha);color:var(--fraco)}.numeros b{color:var(--texto);font-size:1.125rem}.numeros b.verde{color:var(--verde)}.numeros small{grid-column:1/-1}
 .corpo-janela h3+.fraco{margin:2px 0 8px}
