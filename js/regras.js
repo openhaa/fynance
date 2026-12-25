@@ -196,16 +196,26 @@ export const dePagador = (l) => (l.dinheiro_de ? `${l.dinheiro_de}, pela conta d
 export const mesmasPartes = (a, b) => { const s = (ps) => JSON.stringify((ps || []).map((p) => [p.forma, p.pagador || null, p.instituicao || null, Number(p.valor), p.parcelas]).map(String).sort()); return s(a) === s(b); };
 
 // Contas sem prova de pagamento, da mais antiga para a mais nova. Os itens da mesma nota formam uma conta só.
-export function contasAPagar(gastos) {
+export const contasAPagar = (gastos) => juntarContas(gastos.filter((g) => g.a_pagar));
+function juntarContas(gastos) {
   const contas = new Map();
   for (const g of gastos) {
-    if (!g.a_pagar) continue;
     const k = `${g.fonte === 'nota' && g.id_externo ? g.id_externo.split('|')[0] : g.id}|${g.data}`, c = contas.get(k);
-    if (c) { c.ids.push(g.id); c.pix ||= g.pix; c.codigo_barras ||= g.codigo_barras; c.total = Math.round((c.total + Number(g.valor_total)) * 100) / 100; } else contas.set(k, { ids: [g.id], data: g.data, local: g.local, descricao: g.descricao, total: Number(g.valor_total), pix: g.pix, codigo_barras: g.codigo_barras });
+    if (c) { c.ids.push(g.id); c.pix ||= g.pix; c.codigo_barras ||= g.codigo_barras; c.total = Math.round((c.total + Number(g.valor_total)) * 100) / 100; } else contas.set(k, { ids: [g.id], data: g.data, local: g.local, descricao: g.descricao, total: Number(g.valor_total), vencimento: g.vencimento, pix: g.pix, codigo_barras: g.codigo_barras });
   }
   return [...contas.values()].sort((a, b) => a.data.localeCompare(b.data));
 }
 export const diasAte = (data, hoje) => Math.round((Date.parse(data) - Date.parse(hoje)) / 864e5);
+// Dias entre o vencimento e o pagamento. Zero quando foi paga em dia ou não tem vencimento.
+export const diasDeAtraso = (g) => (!g.a_pagar && g.vencimento ? Math.max(0, diasAte(g.data, g.vencimento)) : 0);
+export const emDias = (n) => `${n} ${n === 1 ? 'dia' : 'dias'}`;
+// O que está vencido hoje e, entre as contas que venceram no período, as que foram pagas com atraso.
+export function atrasos(gastos, hoje, ini = '0000', fim = '9999') {
+  const soma = (cs) => Math.round(cs.reduce((s, c) => s + c.total, 0) * 100) / 100;
+  const abertas = contasAPagar(gastos).filter((c) => c.data < hoje).map((c) => ({ ...c, dias: -diasAte(c.data, hoje) }));
+  const pagas = juntarContas(gastos.filter((g) => diasDeAtraso(g) > 0 && g.vencimento >= ini && g.vencimento <= fim)).map((c) => ({ ...c, dias: diasDeAtraso(c) }));
+  return { abertas, totalAberto: soma(abertas), pagas, totalPago: soma(pagas), media: pagas.length ? Math.round(pagas.reduce((s, c) => s + c.dias, 0) / pagas.length) : 0 };
+}
 export function prazo(data, hoje) {
   const n = diasAte(data, hoje), dias = `${Math.abs(n)} ${Math.abs(n) === 1 ? 'dia' : 'dias'}`;
   return n < 0 ? `Venceu há ${dias}` : n === 0 ? 'Vence hoje' : n === 1 ? 'Vence amanhã' : `Vence em ${dias}`;

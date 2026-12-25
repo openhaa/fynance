@@ -9,7 +9,7 @@ import { daMesmaNota } from './notas.js';
 import { campoCategoria } from './campo-categoria.js';
 import { campoPagamento } from './campo-pagador.js';
 import { cnpjValido, consultar } from './empresas.js';
-import { candidatos, contasDe, dePagador, mesmasPartes, BANCOS, parcelar, reais, dataBR, hojeISO, semAcento, numero, PAPEIS, podeLancar, podeEditar, lerNubank, lerPacote } from './regras.js';
+import { candidatos, contasDe, dePagador, diasDeAtraso, emDias, mesmasPartes, BANCOS, parcelar, reais, dataBR, hojeISO, semAcento, numero, PAPEIS, podeLancar, podeEditar, lerNubank, lerPacote } from './regras.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const app = $('#app'), janela = $('#janela');
@@ -184,7 +184,7 @@ function telaLista(tabela) {
   const linhasEl = h('div');
   const linha = (l) => {
     const generica = l.detalhado === false, medida = `${Number(l.quantidade).toLocaleString('pt-BR')} ${l.medida}`;
-    return h('li', { class: generica ? 'generica' : null }, h('span', { class: 'nome' }, l.descricao, gasto && (l.a_pagar || l.data > hoje) && h('span', { class: 'etiqueta' }, l.a_pagar && l.data < hoje ? 'Vencida' : 'A pagar')),
+    return h('li', { class: generica ? 'generica' : null }, h('span', { class: 'nome' }, l.descricao, gasto && (l.a_pagar || l.data > hoje) && h('span', { class: 'etiqueta' }, l.a_pagar && l.data < hoje ? 'Em atraso' : 'A pagar'), gasto && diasDeAtraso(l) > 0 && h('span', { class: 'etiqueta' }, `Paga com ${emDias(diasDeAtraso(l))} de atraso`)),
       h('span', { class: 'onde' }, [generica ? 'Fatura ou extrato, sem detalhe dos itens' : l.local, l.parcela && `parcela ${l.parcela}`, dePagador(l)].filter(Boolean).join(' · ')), h('span', { class: 'cat' }, generica ? '' : l.categoria),
       h('span', { class: 'qtd' }, gasto && !generica && Number(l.quantidade) !== 1 ? medida : ''),
       h('span', { class: `valor${gasto ? '' : ' verde'}` }, reais(valor(l))),
