@@ -75,10 +75,12 @@ export function traduzir({ painel = [], corridas = [], abastecimentos = [], desp
   const abastecer = (id, a, litros) => {
     const valor = centavos(a.valor), desconto = centavos(a.desconto), q = Number(litros) > 0 ? Number(litros) : 1; if (!valor) return;
     gasto({ id_externo: `abastecimento:${id}`, data: a.data, local: texto(a.posto) || 'Posto não informado', descricao: COMBUSTIVEL[texto(a.combustivel).toLowerCase()] || texto(a.combustivel) || 'Combustível',
-      quantidade: q, medida: Number(litros) > 0 ? (/el[eé]trico/i.test(a.combustivel) ? 'kWh' : 'L') : 'UN', valor_unitario: Number(((valor + desconto) / q).toFixed(6)), desconto_total: desconto, categoria: 'Transporte', subcategoria: 'Combustível' });
+      quantidade: q, medida: Number(litros) > 0 ? (/el[eé]trico/i.test(a.combustivel) ? 'kWh' : 'L') : 'UN', valor_unitario: Number(((valor + desconto) / q).toFixed(6)), desconto_total: desconto, categoria: 'Transporte', subcategoria: 'Combustível', pagamento: texto(a.pagamento) || null });
   };
   const abArq = arquivo('abastecimentos'), odometros = new Set(abArq.map((a) => a.odometro).filter(Boolean));
-  for (const a of abArq) abastecer(a.id, a, a.litros);
+  // O arquivo do Drivvo não traz a forma de pagamento: vale a que foi escolhida no site para o mesmo abastecimento.
+  const pagamentos = new Map(abastecimentos.filter((a) => a.odometro && a.pagamento).map((a) => [a.odometro, a.pagamento]));
+  for (const a of abArq) abastecer(a.id, { ...a, pagamento: a.pagamento || pagamentos.get(a.odometro) }, a.litros);
   for (const a of abastecimentos) if (!(abArq.length && a.fonte === 'drivvo') && !(a.odometro && odometros.has(a.odometro))) abastecer(a.id, a, a.litros);
   // O diário guarda os abastecimentos dos carros de antes do Drivvo.
   for (const d of arquivo('diario_carro')) if (d.fonte !== 'Drivvo') abastecer(`diario-${d.data}-${d.carro}`, { ...d, valor: d.gasto_combustivel }, d.litros);

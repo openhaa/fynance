@@ -11,7 +11,7 @@ Extratos e faturas entram como transações genéricas. Quando a compra detalhad
 Se houver mais de uma compra possível, o lançamento vai para **Conferir**.
 
 ## Coleta do Dryver
-Em **Importar**, quem usa o [Dryver](https://dryver.ynfra.pro) entra uma vez com o usuário de lá e coleta quando quiser. O navegador lê direto do banco do Dryver, com a permissão da própria pessoa, e grava só no controle escolhido (`js/dryver.js`, `banco/005-dryver.sql`, `banco/006-pix-de-passageiros.sql`).
+Em **Importar**, quem usa o [Dryver](https://dryver.ynfra.pro) entra uma vez com o usuário de lá e coleta quando quiser. O navegador lê direto do banco do Dryver, com a permissão da própria pessoa, e grava só no controle escolhido (`js/dryver.js`, `banco/005-dryver.sql`, `banco/006-pix-de-passageiros.sql`, `banco/007-pagamento-misto.sql`).
 O Dryver manda nesses registros: correções e exclusões de lá chegam na coleta seguinte. Pedágios da fatura, Pix de passageiros e repasses da Uber não contam em dobro.
 
 ## Interface

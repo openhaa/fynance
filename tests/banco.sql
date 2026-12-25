@@ -10,6 +10,7 @@ grant usage on schema auth, public to authenticated, anon;
 \i banco/004-valor-minimo.sql
 \i banco/005-dryver.sql
 \i banco/006-pix-de-passageiros.sql
+\i banco/007-pagamento-misto.sql
 create function pg_temp.igual(o text, a anyelement, b anyelement) returns void language plpgsql as $$
 begin if a is distinct from b then raise exception 'FALHOU %: % <> %', o, a, b; end if; raise notice 'ok %', o; end $$;
 create function pg_temp.falha(o text, q text) returns void language plpgsql as $$
@@ -124,6 +125,13 @@ select pg_temp.igual('só o Pix de passageiro sai da soma', (select string_agg(i
 select public.cruzar(c) from d;
 select pg_temp.igual('cruzar de novo dá o mesmo', (select string_agg(id_externo, ',' order by id_externo) from public.transacoes where motivo = 'Pix de passageiro, corrida já contada'), 'pp1');
 select pg_temp.igual('combustível pago em partes liga pelos centavos', (select string_agg(g.id_externo || '=' || t.id_externo, ',') from public.gastos g join public.transacoes t on t.id = g.transacao_id where t.id_externo like 'pc%'), 'c1=pc1');
+-- Pagamento misto escolhido no Dryver: c3 (40,00) liga à fatura de 18,70; só dinheiro não liga.
+create function pg_temp.pagou(p text) returns bigint language sql as $$
+  select public.coletar_dryver(c, pg_temp.dry(j -> 'ganhos', j -> 'gastos' || jsonb_build_array(pg_temp.carro('c3', '2024-03-19', 40, 'Combustível') || jsonb_build_object('local', 'Auto Posto Tigre De Itu', 'pagamento', p)))) from d;
+  select public.cruzar(c) from d;
+  select count(*) from public.gastos g join public.transacoes t on t.id = g.transacao_id where g.id_externo = 'c3' and t.id_externo = 'pc3' $$;
+select pg_temp.igual('só dinheiro não liga à fatura', pg_temp.pagou('Dinheiro'), 0::bigint);
+select pg_temp.igual('crédito + dinheiro liga ao mesmo posto', pg_temp.pagou('Crédito + Dinheiro'), 1::bigint);
 select pg_temp.sou(2); select pg_temp.falha('lançador coletar', $$select public.coletar_dryver('10000000-0000-0000-0000-000000000001', '{"ganhos":[],"gastos":[]}')$$);
 select pg_temp.sou(5); select pg_temp.falha('estranho coletar', $$select public.coletar_dryver('10000000-0000-0000-0000-000000000001', '{"ganhos":[],"gastos":[]}')$$);
 reset role; set role anon;
