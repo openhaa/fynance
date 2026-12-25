@@ -41,7 +41,7 @@ Em **Conferir**, a pessoa dá categoria aos lugares que só existem na fatura ou
 O botão Perguntar à IA envia só somas para a Edge Function `perguntar` (`supabase/functions/perguntar`), que usa o mesmo segredo `ANTHROPIC_API_KEY` da leitura de notas.
 
 Protestos, negativações e o que se deve a alguém ficam em **Dívidas** (`banco/016-dividas.sql`, `js/tela-dividas.js`), por pessoa e fora da soma dos gastos. Uma dívida pode apontar para a conta já lançada em Gastos: as duas contam uma vez, e pagar a conta quita a dívida. As contas em atraso aparecem na mesma tela.
-Depois de 3 meses de atraso com uma empresa, a dívida mostra como negociar (`banco/017-negociar-dividas.sql`, `js/negociar.js`). O canal oficial de cada credor fica no banco, nunca no código. Cada proposta fica registrada, e o acordo fechado passa a valer no total no lugar do valor antigo.
+Depois de 3 meses de atraso com uma empresa, a dívida mostra como negociar (`banco/017-negociar-dividas.sql`, `js/negociar.js`). O canal oficial de cada credor fica no banco, nunca no código. Cada proposta fica registrada, e o acordo fechado passa a valer no total no lugar do valor antigo. Uma proposta pode incluir várias dívidas do mesmo credor (`banco/019-acordo-varias-dividas.sql`).
 
 ## Interface
 Cores e logo seguem a identidade visual do Fynance; os tons ficam no começo de `styles.css`. Há tema claro e escuro, em `js/tema.js`; sem escolha salva, segue o aparelho. As barras têm a ponta inclinada das barras do logo.

@@ -223,11 +223,13 @@ export function prazo(data, hoje) {
 }
 
 // Dívidas em aberto por pessoa. A conta ligada a uma dívida não soma de novo, e a dívida é dada como paga junto com ela.
-// O acordo aceito põe o valor novo no lugar do antigo, que fica em valor_original.
+// O acordo aceito põe o valor novo no lugar do antigo, que fica em valor_original. As outras dívidas que ele cobre (n.cobre) ficam com valor 0, para contar uma vez.
 export function resumoDividas(dividas, gastos, hoje, negociacoes = []) {
-  const acordos = new Map(negociacoes.filter((n) => n.situacao === 'aceita').map((n) => [n.divida_id, n]));
+  const acordos = new Map(negociacoes.filter((n) => n.situacao === 'aceita').map((n) => [n.divida_id, n])), cobertas = new Map([...acordos.values()].flatMap((n) => (n.cobre || []).map((id) => [id, n])));
   const soma = (ls) => Math.round(ls.reduce((s, l) => s + Number(l.valor ?? l.total), 0) * 100) / 100, porId = new Map(gastos.map((g) => [g.id, g]));
-  const todas = dividas.map((x) => { const n = acordos.get(x.id), d = n ? { ...x, valor: n.valor, valor_original: x.valor, acordo: n, situacao: x.situacao === 'aberta' ? 'acordo' : x.situacao } : x; const g = porId.get(d.gasto_id), quitou = g && !g.a_pagar && d.situacao !== 'paga'; return quitou ? { ...d, situacao: 'paga', paga_em: g.data } : d; });
+  const paga = (d) => { const g = porId.get(d.gasto_id); return d.situacao === 'paga' || Boolean(g && !g.a_pagar); }, quitadas = new Set(dividas.filter(paga).map((d) => d.id));
+  const todas = dividas.map((x) => { const c = !acordos.has(x.id) && cobertas.get(x.id); if (c && x.situacao !== 'paga') { const p = quitadas.has(c.divida_id) || paga(x); return { ...x, valor: p ? x.valor : 0, valor_original: x.valor, incluida: c, situacao: p ? 'paga' : 'acordo' }; }
+    const n = acordos.get(x.id), d = n ? { ...x, valor: n.valor, valor_original: x.valor, acordo: n, situacao: x.situacao === 'aberta' ? 'acordo' : x.situacao } : x; const g = porId.get(d.gasto_id), quitou = g && !g.a_pagar && d.situacao !== 'paga'; return quitou ? { ...d, situacao: 'paga', paga_em: g.data } : d; });
   const abertas = todas.filter((d) => d.situacao !== 'paga'), contam = abertas.filter((d) => d.somar !== false), ligadas = new Set(dividas.map((d) => d.gasto_id).filter(Boolean));
   const contas = atrasos(gastos.filter((g) => !ligadas.has(g.id)), hoje).abertas, pessoas = new Map();
   for (const d of [...abertas].sort((a, b) => b.valor - a.valor)) pessoas.set(d.pessoa, [...(pessoas.get(d.pessoa) || []), d]);

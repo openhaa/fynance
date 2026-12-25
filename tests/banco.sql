@@ -22,6 +22,7 @@ grant usage on schema auth, public to authenticated, anon;
 \i banco/016-dividas.sql
 \i banco/017-negociar-dividas.sql
 \i banco/018-planejar.sql
+\i banco/019-acordo-varias-dividas.sql
 create function pg_temp.igual(o text, a anyelement, b anyelement) returns void language plpgsql as $$
 begin if a is distinct from b then raise exception 'FALHOU %: % <> %', o, a, b; end if; raise notice 'ok %', o; end $$;
 create function pg_temp.falha(o text, q text) returns void language plpgsql as $$
