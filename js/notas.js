@@ -164,7 +164,7 @@ export function marcarRepetidas(notas, gastos, podeQuitar = true) {
 
 // O texto impresso fica no identificador: é ele que ensina o nome na próxima nota.
 export const linhas = (nota, controle) => nota.itens.map((i, n) => ({ controle_id: controle, fonte: 'nota', id_externo: `${nota.chave}|${n + 1}|${i.texto.slice(0, 160)}`, data: nota.data, local: nota.local.trim(), descricao: i.nome.trim(),
-  quantidade: i.quantidade, medida: i.medida.trim() || 'UN', valor_unitario: i.valor_unitario, desconto_total: i.desconto, tipo_custo: i.tipo_custo, categoria: i.categoria.trim(), subcategoria: i.subcategoria.trim() || null, pagamento: nota.pagamento || null, parcelas: nota.a_pagar ? 1 : nota.parcelas, a_pagar: nota.a_pagar, vencimento: nota.a_pagar ? nota.data : nota.vencimento, codigo_barras: (nota.a_pagar && nota.boleto) || null, pix: (nota.a_pagar && nota.pix) || null }));
+  quantidade: i.quantidade, medida: i.medida.trim() || 'UN', valor_unitario: i.valor_unitario, desconto_total: i.desconto, tipo_custo: i.tipo_custo, categoria: i.categoria.trim(), subcategoria: i.subcategoria.trim() || null, pagamento: nota.pagamento || null, pagador: (!nota.a_pagar && nota.pagador) || null, instituicao: (!nota.a_pagar && nota.instituicao) || null, parcelas: nota.a_pagar ? 1 : nota.parcelas, a_pagar: nota.a_pagar, vencimento: nota.a_pagar ? nota.data : nota.vencimento, codigo_barras: (nota.a_pagar && nota.boleto) || null, pix: (nota.a_pagar && nota.pix) || null }));
 // O QR Code achado na foto é da conta de mesmo valor. Sem valor no código, só quando há uma conta só.
 export function comPix(notas, codigo) {
   const pix = lerPix(codigo), contas = notas.filter((n) => n.a_pagar && !n.pix); if (!pix) return;

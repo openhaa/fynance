@@ -178,6 +178,18 @@ export function porMes(movs, hoje) {
   return r;
 }
 
+// Instituições oferecidas a quem ainda não cadastrou as suas.
+export const BANCOS = ['Banco do Brasil', 'Banco Inter', 'Banco Pan', 'Bradesco', 'C6 Bank', 'Caixa', 'Dinheiro', 'Itaú', 'Mercado Pago', 'Nubank', 'PagBank', 'PicPay', 'RecargaPay', 'Santander', 'Sicoob', 'Sicredi'];
+// Instituições de cada pessoa: as cadastradas e as que já apareceram em algum lançamento.
+export function contasDe(contas, movs) {
+  const r = new Map(), junta = (p, i) => { if (!p) return; if (!r.has(p)) r.set(p, new Set()); if (i) r.get(p).add(i); };
+  for (const c of contas) junta(c.pessoa, c.instituicao);
+  for (const m of movs) junta(m.pagador, m.instituicao);
+  const ordem = (a, b) => a.localeCompare(b, 'pt-BR');
+  return new Map([...r].sort((a, b) => ordem(a[0], b[0])).map(([p, is]) => [p, [...is].sort(ordem)]));
+}
+export const dePagador = (l) => [l.pagador, l.instituicao].filter(Boolean).join(', ');
+
 // Contas sem prova de pagamento, da mais antiga para a mais nova. Os itens da mesma nota formam uma conta só.
 export function contasAPagar(gastos) {
   const contas = new Map();

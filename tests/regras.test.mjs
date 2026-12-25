@@ -1,5 +1,5 @@
 import test from 'node:test'; import a from 'node:assert/strict';
-import { numero, lerNubank, classificar, lerPacote, resumo, porMes } from '../js/regras.js';
+import { contasDe, numero, lerNubank, classificar, lerPacote, resumo, porMes } from '../js/regras.js';
 test('números brasileiros', () => { a.equal(numero('R$ 1.234,56'), 1234.56); a.equal(numero('0,206'), 0.206); a.equal(numero('12.5'), 12.5); a.equal(numero('abc'), null); a.equal(numero(''), null); });
 test('extrato Nubank', () => {
   const r = lerNubank('Data,Valor,Identificador,Descrição\n05/03/2020,-10.50,x1,"Compra, débito"\n05/03/2020,-900.00,x2,Pagamento da fatura - Cartão\n06/03/2020,300.00,x3,Transferência Recebida - Maria Exemplo - 1\n06/03/2020,-44.32,x4,Pagamento de boleto efetuado - Banco\n07/03/2020,44.32,x5,Pagamento de boleto devolvido - Banco\n', 'Maria Exemplo');
@@ -68,4 +68,9 @@ test('CNPJ, nome oficial e subcategorias da categoria', async () => {
   a.equal(lerEmpresa('1', { razao_social: 'A LTDA', nome_fantasia: 'LOJA B' }).nome, 'Loja B'); a.equal(lerEmpresa('1', {}), null);
   const g = [{ categoria: 'transporte', subcategoria: 'Balsa' }, { categoria: 'Hobby', subcategoria: 'Tinta' }];
   a.ok(subcategorias('Transporte', g).includes('Balsa') && !subcategorias('Transporte', g).includes('Tinta')); a.deepEqual(subcategorias('Hobby', g), ['Tinta']); a.equal(categorias(g).filter((c) => /transporte/i.test(c)).length, 1);
+});
+
+test('contas de cada pessoa juntam o cadastro e o que já foi usado', () => {
+  const r = contasDe([{ pessoa: 'Caio', instituicao: 'Nubank' }], [{ pagador: 'Bia' }, { pagador: 'Caio', instituicao: 'Itaú' }, { pagador: 'Caio', instituicao: 'Nubank' }, {}]);
+  a.deepEqual([...r], [['Bia', []], ['Caio', ['Itaú', 'Nubank']]]);
 });

@@ -23,6 +23,8 @@ PDFs são divididos no navegador com [pdf-lib](https://github.com/Hopding/pdf-li
 ## Compras parceladas
 A compra guarda o número de parcelas (`banco/008-parcelas.sql`) e o site mostra uma parcela em cada mês. Os itens ficam inteiros nas métricas de preço. Cada parcela que chega na fatura é reconhecida e não soma de novo.
 
+Cada gasto pode dizer quem pagou e por qual instituição (`banco/013-quem-pagou.sql`, `js/campo-pagador.js`). As opções de cada controle ficam em **Pessoas**, em Contas e cartões. A fatura e o extrato importados também têm dono, e um gasto só é ligado à cobrança da mesma pessoa e da mesma instituição.
+
 A conta a pagar guarda a linha digitável e o Pix copia e cola (`banco/011-codigos-de-pagamento.sql`, `js/pagamento.js`). Os dígitos são conferidos antes de gravar, o QR Code é lido no próprio aparelho (`js/ler-qr.js`), e o site só mostra e copia os códigos: o pagamento é feito no aplicativo do banco. Bibliotecas em `vendor/`: jsQR (Apache 2.0), zxing-wasm (MIT, para a câmera) e qrcode-generator (MIT).
 
 ## Interface
