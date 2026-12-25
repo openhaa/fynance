@@ -8,10 +8,10 @@ test('corridas: junta arquivo e site sem repetir a 99', () => {
 });
 test('combustível: total fecha com o valor pago e o Drivvo não repete', () => {
   const { gastos } = traduzir({ painel: [arq('abastecimentos#0', [{ id: 'dv_1', data: '2026-01-01', combustivel: 'Etanol', litros: 36.66, valor: 153.6, odometro: 10, posto: 'Posto A' }]), arq('diario_carro#0', [{ data: '2024-01-01', carro: 'X', gasto_combustivel: 80, litros: 20, combustivel: 'Gasolina Comum', fonte: 'planilha' }, { data: '2026-01-01', carro: 'Y', gasto_combustivel: 153.6, litros: 36.66, fonte: 'Drivvo' }, { data: '2024-01-02', carro: 'X', gasto_combustivel: 0, pedagio: 9 }])],
-    abastecimentos: [{ id: 's1', fonte: 'drivvo', data: '2026-01-01', valor: 153.6 }, { id: 's2', fonte: 'site', odometro: 10, data: '2026-01-01', valor: 153.6 }, { id: 's3', fonte: 'site', odometro: 20, data: '2026-01-05', combustivel: 'Gasolina comum', litros: 10, valor: 55, desconto: 5, posto: null }] });
+    abastecimentos: [{ id: 's1', fonte: 'drivvo', odometro: 10, pagamento: 'Crédito + Dinheiro', data: '2026-01-01', valor: 153.6 }, { id: 's2', fonte: 'site', odometro: 10, data: '2026-01-01', valor: 153.6 }, { id: 's3', fonte: 'site', odometro: 20, data: '2026-01-05', combustivel: 'Gasolina comum', litros: 10, valor: 55, desconto: 5, posto: null }] });
   a.deepEqual(gastos.map((g) => g.id_externo), ['abastecimento:dv_1', 'abastecimento:s3', 'abastecimento:diario-2024-01-01-X']);
   a.deepEqual(gastos.map((g) => Math.round((g.quantidade * g.valor_unitario - g.desconto_total) * 100) / 100), [153.6, 55, 80]);
-  a.equal(gastos[0].descricao, 'Etanol Comum');
+  a.equal(gastos[0].descricao, 'Etanol Comum'); a.deepEqual(gastos.map((g) => g.pagamento), ['Crédito + Dinheiro', null, null]);
 });
 test('despesas: oficina sai da descrição e comida vira Alimentação', () => {
   const { gastos } = traduzir({ painel: [arq('drivvo_despesas#0', [{ id: 'd1', fonte: 'Drivvo', data: '2026-01-01', categoria: 'Freios', descricao: 'Conserto (parcela 1/3), Oficina B', valor: 700 }])],
