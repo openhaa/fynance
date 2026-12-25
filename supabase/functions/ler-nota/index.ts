@@ -39,6 +39,8 @@ const Leitura = z.object({
     pago: z.boolean().nullable().describe("true se há prova de pagamento; false se é cobrança ou está em aberto"),
     chave: z.string().nullable().describe("chave de acesso da NFC-e ou NF-e: 44 números, sem espaços"),
     alerta: z.string().nullable().describe("o que a pessoa deve conferir, em uma frase curta; null se estiver tudo claro"),
+    linha_digitavel: z.string().nullable().describe("em contas em aberto: os 47 ou 48 números impressos junto do código de barras, só números"),
+    pix: z.string().nullable().describe("em contas em aberto: o Pix copia e cola, só se estiver impresso como texto, letra por letra"),
     itens: z.array(Item),
   })),
 });
@@ -53,6 +55,7 @@ Documentos
 - Se nada for nota, conta, recibo ou orçamento, devolva a lista vazia.
 - "conta" é toda cobrança com vencimento: água, luz, boleto, guia de imposto, multa de trânsito. Ela só tem "pago" true quando o próprio documento mostra o pagamento.
 - Multa de trânsito: um item só, com o nome "Multa: " e a infração em poucas palavras, categoria Transporte, subcategoria Multa. "local" é o órgão que cobra. Se houver valor com desconto até o vencimento, use esse valor e diga no alerta qual é o valor cheio.
+- linha_digitavel e pix: copie só o que está impresso como texto. Não tente ler as barras nem o QR Code. Se um número não estiver legível, use null.
 - Notificação de autuação, ainda sem boleto nem valor a pagar: tipo "orcamento", com alerta dizendo que a cobrança ainda vai chegar.
 - Comprovante de pagamento de boleto, Pix ou conta: "recibo", com "pago" true, "data" igual ao dia do pagamento e "local" igual a quem recebeu.
 - "orcamento" é pedido ou orçamento sem prova de pagamento. "outro" é o que não é gasto de quem enviou, como frete pago pelo remetente.

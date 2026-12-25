@@ -14,6 +14,7 @@ grant usage on schema auth, public to authenticated, anon;
 \i banco/008-parcelas.sql
 \i banco/009-contas-e-empresas.sql
 \i banco/010-descontos-do-holerite.sql
+\i banco/011-codigos-de-pagamento.sql
 create function pg_temp.igual(o text, a anyelement, b anyelement) returns void language plpgsql as $$
 begin if a is distinct from b then raise exception 'FALHOU %: % <> %', o, a, b; end if; raise notice 'ok %', o; end $$;
 create function pg_temp.falha(o text, q text) returns void language plpgsql as $$
@@ -154,6 +155,16 @@ select pg_temp.igual('conta vencida continua pendente', (select a_pagar from pub
 insert into public.transacoes (controle_id, origem, id_externo, data, descricao, valor, tipo) select c, 'extrato', 'mu1', '2024-09-09', 'Pagamento de boleto - DETRAN', 130.16, 'gasto' from d;
 select public.cruzar(c) from d;
 select pg_temp.igual('extrato quita a conta', (select row(a_pagar, data, vencimento)::text from public.gastos where local = 'Detran'), '(f,2024-09-09,2024-09-10)');
+-- Duas contas da mesma empresa no mesmo dia, pagas 40 dias antes: cada pagamento quita a sua. O pagamento antigo, de mesmo valor, não conta.
+insert into public.gastos (controle_id, data, local, descricao, valor_unitario, categoria, a_pagar, vencimento, fonte, id_externo) select c, current_date + 40, 'Telefonia Lua', 'Fatura', v, 'Comunicação', true, current_date + 40, 'nota', 'lua_' || v || '|1|F' from d, unnest(array[334.97, 117.62]) v;
+insert into public.transacoes (controle_id, origem, id_externo, data, descricao, valor, tipo) select c, 'extrato', 'lua0', current_date - 5, 'Pix - TELEFONIA LUA', 117.62, 'gasto' from d;
+select public.cruzar(c) from d;
+select pg_temp.igual('pagamento anterior à conta não quita', (select count(*) from public.gastos where local = 'Telefonia Lua' and a_pagar), 2::bigint);
+insert into public.transacoes (controle_id, origem, id_externo, data, descricao, valor, tipo) select c, 'extrato', 'lua1', current_date + 1, 'Pix - TELEFONIA LUA', 334.97, 'gasto' from d;
+select public.cruzar(c) from d;
+select pg_temp.igual('conta quitada bem antes do vencimento', (select string_agg(valor_total::text, ',') from public.gastos where local = 'Telefonia Lua' and a_pagar), '117.62');
+select pg_temp.falha('código de barras incompleto', $$update public.gastos set codigo_barras = '123' where local = 'Telefonia Lua'$$);
+select pg_temp.falha('pix que não é pix', $$update public.gastos set pix = 'https://exemplo.com' where local = 'Telefonia Lua'$$);
 insert into public.gastos (controle_id, data, local, descricao, valor_unitario, categoria, fonte, id_externo) select c, '2024-10-05', 'INSS', 'INSS', 700, 'Imposto', 'desconto', 'desc|1' from d;
 insert into public.ganhos (controle_id, data, local, descricao, valor, categoria, fonte, id_externo) select c, '2024-10-05', 'Empresa', 'Descontos', 700, 'Salário', 'desconto', 'desc|1' from d;
 insert into public.transacoes (controle_id, origem, id_externo, data, descricao, valor, tipo) select c, 'extrato', v.id, '2024-10-05', 'Outra coisa', 700, v.tipo from d, (values ('ho1', 'gasto'), ('ho2', 'ganho')) v(id, tipo);
