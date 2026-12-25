@@ -9,3 +9,5 @@ export const pixTeste = montarPix('LOJA TESTE', '82.60');
 // Acha o dígito geral que torna o código de 44 números válido.
 export const montarBoleto = (antes, depois) => [...'0123456789'].map((d) => lerBoleto(antes + d + depois)).find(Boolean).linha;
 export const boletoTeste = montarBoleto('826', '0000000826000000000000000000000000000000');
+// Chave de nota inventada, com o dígito certo no fim.
+export const montarChave = (p) => { const s = [...p].reverse().reduce((x, n, i) => x + n * (2 + (i % 8)), 0), d = 11 - (s % 11); return p + (d > 9 ? 0 : d); };

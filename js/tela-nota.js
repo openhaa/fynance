@@ -3,10 +3,10 @@ import * as db from './dados.js';
 import { h, icone } from './ui.js';
 import { reais, numero, hojeISO, dataBR, podeEditar } from './regras.js';
 import { campoCategoria } from './campo-categoria.js';
-import { pixDaFoto } from './ler-qr.js';
+import { pixDaFoto, abrirCamera } from './ler-qr.js';
 import { lerPix } from './pagamento.js';
 import { consultar, formatarCnpj, opcoesNome } from './empresas.js';
-import { aprender, vocabulario, classificarItem, preparar, comPix, marcarRepetidas, linhas, conferir, soma, valorItem, repartir, centavos, comEmpresa } from './notas.js';
+import { aprender, notaDoQR, semNome, darNomes, vocabulario, classificarItem, preparar, comPix, marcarRepetidas, linhas, conferir, soma, valorItem, repartir, centavos, comEmpresa } from './notas.js';
 
 const LADO = 2400, MAX_PARTES = 20, br = (n) => String(Number(n)).replace('.', ',');
 let envio = null; // sobrevive ao fechar a janela, para não ler (e pagar) de novo
@@ -49,11 +49,36 @@ export function abrirNota(E, d) {
   function escolher(erro) {
     const juntas = h('input', { type: 'checkbox' });
     d.abrirJanela('Ler nota',
-      h('p', { class: 'fraco' }, 'Fotografe a nota inteira, com boa luz. Você confere tudo antes de salvar.'),
+      h('button', { type: 'button', class: 'forte ler-qr', onclick: escanear }, icone('qr'), 'Ler QR Code da nota'),
+      h('p', { class: 'fraco' }, 'Serve para cupons de São Paulo: os itens vêm da Fazenda. Sem QR Code, fotografe a nota inteira, com boa luz. Você confere tudo antes de salvar.'),
       h('label', { class: 'marcar' }, juntas, 'As fotos ou páginas são partes da mesma nota'),
       h('label', { class: 'soltar' }, icone('foto'), h('b', {}, 'Tirar foto ou escolher arquivos'), h('span', { class: 'fraco' }, `JPG, PNG ou PDF, até ${MAX_PARTES} fotos ou páginas`),
         h('input', { type: 'file', multiple: true, accept: 'image/*,application/pdf', onchange: (ev) => { if (ev.target.files.length) comecar([...ev.target.files], juntas.checked); } })),
       erro && h('p', { class: 'erro-form', role: 'alert' }, erro));
+  }
+
+  async function escanear() {
+    const video = h('video', { class: 'camera', playsinline: '', 'aria-label': 'Imagem da câmera' }); video.muted = true;
+    const aviso = h('p', { class: 'fraco', role: 'status' }, 'Abrindo a câmera…'); let parar, lido = false;
+    d.abrirJanela('Ler nota', video, aviso, h('button', { type: 'button', onclick: () => { parar?.(); lido = true; escolher(); } }, 'Voltar'));
+    try {
+      parar = await abrirCamera(video, (texto) => {
+        if (lido) return; const nota = notaDoQR(texto); if (nota.aviso) { aviso.textContent = nota.aviso; return; }
+        lido = true; parar?.(); buscar(texto);
+      });
+      if (lido || !video.isConnected) parar(); else aviso.textContent = 'Aponte para o QR Code da nota.';
+    } catch (e) { if (video.isConnected) escolher(e.message); }
+  }
+  async function buscar(qr) {
+    const este = envio = { controle: E.atual.id, lendo: true, qr: true, docs: [], tarefas: [{ nome: 'Nota do QR Code', qr, partes: [] }], lista: vocabulario(E.gastos) };
+    d.abrirJanela('Ler nota'); await ler(este);
+  }
+  // A nota vem da Fazenda. Só os textos que nenhuma nota salva ensinou pedem sugestão de nome.
+  async function lerQR(este, t) {
+    const [doc] = (await db.lerQR({ controle: este.controle, qr: t.qr })).documentos, novos = semNome(doc, aprender(E.gastos, E.empresas), E.gastos);
+    if (!novos.length) return [doc];
+    try { return [darNomes(doc, novos, (await db.lerQR({ controle: este.controle, loja: doc.local, categorias: este.lista.categorias, nomear: novos })).itens)]; }
+    catch { return [{ ...doc, alerta: ['Não consegui sugerir os nomes. Confira nome e categoria dos itens.', doc.alerta].filter(Boolean).join(' ') }]; }
   }
 
   async function comecar(arquivos, juntas) {
@@ -80,7 +105,7 @@ export function abrirNota(E, d) {
     const uma = async (t) => {
       t.estado = 'agora'; mostrarLeitura(este);
       try {
-        t.docs = (await db.lerNota({ controle: este.controle, hoje: hojeISO(), ...este.lista, partes: t.partes.map(({ tipo, data }) => ({ tipo, data })) })).documentos;
+        t.docs = t.qr ? await lerQR(este, t) : (await db.lerNota({ controle: este.controle, hoje: hojeISO(), ...este.lista, partes: t.partes.map(({ tipo, data }) => ({ tipo, data })) })).documentos;
         t.estado = 'feita'; t.fotos = t.partes.flatMap((p) => p.fotos); t.partes = null;
       } catch (e) { t.estado = 'falhou'; t.erro = e.message; }
       mostrarLeitura(este);
@@ -115,10 +140,10 @@ export function abrirNota(E, d) {
     if (envio !== este || !d.aberta('Ler nota')) return;
     const falhou = !este.lendo && este.tarefas.some((t) => t.estado === 'falhou'), deu = este.tarefas.some((t) => t.docs?.length);
     const estados = { feita: (t) => t.docs.length ? `${t.docs.length} ${t.docs.length === 1 ? 'nota' : 'notas'}, ${t.docs.reduce((s, x) => s + x.itens.length, 0)} itens` : 'Nenhuma nota encontrada', espera: () => 'Aguardando', agora: () => 'Lendo os itens…', falhou: (t) => t.erro };
-    d.abrirJanela('Ler nota', h('p', { class: 'fraco', role: 'status' }, este.preparando ? 'Preparando as imagens…' : este.consultando ? 'Consultando o nome das empresas pelo CNPJ…' : falhou ? 'Parte da leitura não terminou.' : 'Notas longas podem levar mais de um minuto. Você pode fechar esta janela sem perder a leitura.'),
+    d.abrirJanela('Ler nota', h('p', { class: 'fraco', role: 'status' }, este.preparando ? 'Preparando as imagens…' : este.consultando ? 'Consultando o nome das empresas pelo CNPJ…' : falhou ? 'Parte da leitura não terminou.' : este.qr ? 'Buscando os itens na Fazenda. Você pode fechar esta janela sem perder a leitura.' : 'Notas longas podem levar mais de um minuto. Você pode fechar esta janela sem perder a leitura.'),
       h('ol', { class: 'etapas' }, este.tarefas.map((t) => h('li', { class: t.estado }, h('span', { class: 'sinal', 'aria-hidden': 'true' }), h('span', {}, t.nome, h('small', {}, estados[t.estado](t)))))),
       falhou && h('div', { class: 'acoes' }, h('button', { type: 'button', class: 'forte', onclick: () => ler(este) }, 'Tentar de novo'), deu && h('button', { type: 'button', onclick: () => terminar(este) }, 'Conferir o que foi lido'),
-        !deu && h('button', { type: 'button', onclick: () => { envio = null; escolher(); } }, 'Escolher outro arquivo')));
+        !deu && h('button', { type: 'button', onclick: () => { envio = null; escolher(); } }, este.qr ? 'Usar a foto' : 'Escolher outro arquivo')));
   }
 
   function revisar(este) {

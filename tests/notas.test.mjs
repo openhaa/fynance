@@ -2,7 +2,8 @@ import test from 'node:test'; import assert from 'node:assert/strict';
 import { crc16, lerBoleto, lerPix, formatarLinha } from '../js/pagamento.js';
 import { pixTeste, boletoTeste, montarPix, montarBoleto } from './codigos.mjs';
 import { contasAPagar } from '../js/regras.js';
-import { chaveValida, aprender, vocabulario, preparar, marcarRepetidas, linhas, conferir, soma, repartir, valorItem, localConhecido, daMesmaNota, comEmpresa, quitacoes, comPix } from '../js/notas.js';
+import { enderecoDaNota, lerPagina } from '../supabase/functions/ler-qr/nfce.js';
+import { notaDoQR, parecidos, semNome, darNomes, chaveValida, aprender, vocabulario, preparar, marcarRepetidas, linhas, conferir, soma, repartir, valorItem, localConhecido, daMesmaNota, comEmpresa, quitacoes, comPix } from '../js/notas.js';
 
 const montar = (p) => { const s = [...p].reverse().reduce((x, n, i) => x + n * (2 + (i % 8)), 0), d = 11 - (s % 11); return p + (d > 9 ? 0 : d); };
 const CNPJ = '11222333000181', CHAVE = montar(`352612${CNPJ}65001000000123112345678`.padEnd(43, '0'));
@@ -106,4 +107,40 @@ test('conta em aberto guarda os códigos, e o QR Code vai para a conta do mesmo 
   assert.equal(a.pix, null); assert.equal(b.pix, pixTeste); const [l] = linhas(b, 'c'); assert.equal(l.pix, pixTeste); assert.equal(l.codigo_barras, boletoTeste);
   const paga = conta(82.6, { pago: true, pix: pixTeste }); assert.equal(linhas(paga, 'c')[0].pix, null);
   assert.equal(contasAPagar([{ ...l, id: '1', valor_total: 82.6 }])[0].pix, pixTeste);
+});
+
+// Página inventada, no formato da consulta pública da NFC-e de São Paulo.
+const linhaSP = (t, q, un, vu, v) => `<tr id="Item + 1"><td valign="top"> <span class="txtTit">${t}</span> <span class="RCod"> (Código: 789 ) </span> <br> <span class="Rqtd"> <strong>Qtde.:</strong>${q}</span> <span class="RUN"> <strong>UN: </strong>${un}</span> <span class="RvlUnit"> <strong>Vl. Unit.:</strong> ${vu}</span> </td> <td align="right" class="txtTit noWrap"> Vl. Total <br><span class="valor">${v}</span></td></tr>`;
+const paginaSP = (chave, formas = '<div id="linhaTotal"> <label class="tx"> Cartão de Crédito </label> <span class="totalNumb">1.012,97</span> </div>') => `<div id="u20" class="txtTopo">MERCADO TESTE &amp; CIA LTDA</div><table border="0" id="tabResult" class="filterable">${linhaSP('PAO FRANCES &lt;b&gt;', '0,446', 'Kg', '17,90', '7,98')}${linhaSP('REF RST 2L', '1', 'UN', '1.006,49', '1.006,49')}</table>
+ <div id="linhaTotal"> <label>Valor total R$:</label> <span class="totalNumb">1.014,47</span> </div><div id="linhaTotal"> <label>Descontos R$:</label> <span class="totalNumb">1,50</span> </div><div id="linhaTotal" class="linhaShade"> <label>Valor a pagar R$:</label> <span class="totalNumb txtMax">1.012,97</span> </div>${formas}<div id="linhaTotal"> <label class="tx">Troco </label> <span class="totalNumb">NaN</span> </div>
+ <li><strong>Número: </strong>1<strong> Série: </strong>4<strong> Emissão: </strong>19/12/2026 19:58:06 - Via Consumidor</li><span class="chave">${chave.replace(/(.{4})/g, '$1 ')}</span><li> <strong>CPF: </strong>000.000.000-00</li>`;
+
+test('QR Code: o endereço da Fazenda é montado aqui, nunca copiado', () => {
+  const u = (qr) => enderecoDaNota(qr);
+  assert.equal(u(`https://www.nfce.fazenda.sp.gov.br/qrcode?p=${CHAVE}|3|1`).url, `https://www.nfce.fazenda.sp.gov.br/NFCeConsultaPublica/Paginas/ConsultaQRCode.aspx?p=${CHAVE}|3|1`);
+  assert.ok(u(`https://golpe.exemplo/?p=${CHAVE}|2|1|1|ABC123`).url.startsWith('https://www.nfce.fazenda.sp.gov.br/')); assert.equal(u(`https://www.nfce.fazenda.sp.gov.br/qrcode?p=${CHAVE}%7C3%7C1`).chave, CHAVE);
+  for (const ruim of [CHAVE, `x?p=${CHAVE}|3|1&url=http://a`, `x?p=${CHAVE}|3|1#a`, `x?p=${CHAVE.slice(0, 43)}${(Number(CHAVE[43]) + 1) % 10}|3|1`, `x?p=${montar(`332612${CNPJ}65001000000123112345678`.padEnd(43, '0'))}|3|1`, '', null]) assert.equal(u(ruim), null);
+});
+test('QR Code: explica quando não é um cupom que dá para buscar', () => {
+  assert.equal(notaDoQR(`https://www.nfce.fazenda.sp.gov.br/qrcode?p=${CHAVE}|3|1`).chave, CHAVE); assert.match(notaDoQR(pixTeste).aviso, /Pix/); assert.match(notaDoQR('https://exemplo.com').aviso, /não é de nota/);
+  assert.match(notaDoQR(`${montar(`352012${CNPJ}59001000000123112345678`.padEnd(43, '0'))}|20201201|10.00||x`).aviso, /SAT/); assert.match(notaDoQR(`https://x.rj.gov.br/?p=${montar(`332612${CNPJ}65001000000123112345678`.padEnd(43, '0'))}|2|1|1|A`).aviso, /São Paulo/);
+});
+test('página da Fazenda vira nota, sem CPF, e fecha com o total', () => {
+  const d = lerPagina(paginaSP(CHAVE), CHAVE); assert.ok(!JSON.stringify(d).includes('000.000'));
+  assert.deepEqual([d.local, d.data, d.total, d.desconto_geral, d.pagamento, d.itens[0].texto, d.itens[0].quantidade, d.itens[0].medida, d.itens[1].valor], ['MERCADO TESTE & CIA LTDA', '2026-12-19', 1012.97, 1.5, 'Crédito', 'PAO FRANCES <b>', 0.446, 'KG', 1006.49]);
+  const n = preparar(d, nada, HOJE); assert.equal(n.chave, CHAVE); assert.equal(soma(n.itens), 1012.97); assert.equal(n.usar, true);
+  assert.equal(lerPagina('<form>Consulta</form>', CHAVE), null); assert.equal(lerPagina(paginaSP(CHAVE), CHAVE.replace(/^35/, '36')), null);
+  const forma = (f) => `<div id="linhaTotal"> <label class="tx"> ${f} </label> <span class="totalNumb">1,00</span> </div>`;
+  assert.equal(lerPagina(paginaSP(CHAVE, forma('Dinheiro') + forma('Cartão de Débito')), CHAVE).pagamento, 'Misto'); assert.equal(lerPagina(paginaSP(CHAVE, forma('Outros')), CHAVE).pagamento, null);
+});
+test('só pede nome para texto novo, com os parecidos da pessoa', () => {
+  const g = [{ data: '2026-12-01', descricao: 'Pão Francês', local: 'X', categoria: 'Alimentação', fonte: 'nota', id_externo: `${CHAVE}|1|PAO FRANCES KG`, valor_total: 5 }, { data: '2026-12-01', descricao: 'Cerveja Império Zero 350ml', local: 'X', categoria: 'Bebida', valor_total: 5 }];
+  const d = doc({ itens: ['PAO FRANCES KG', 'CERV IMP ZERO 350ML', 'CERV IMP ZERO 350ML'].map((texto) => ({ texto, medida: 'UN', quantidade: 1, valor_unitario: 1, valor: 1, desconto: 0 })) }), novos = semNome(d, aprender(g), g);
+  assert.deepEqual(novos.map((n) => [n.texto, n.parecidos]), [['CERV IMP ZERO 350ML', ['Cerveja Império Zero 350ml']]]);
+  const n = preparar(darNomes(d, novos, [{ n: 0, nome: 'Cerveja Império Zero 350ml', categoria: 'Outros', subcategoria: null }, { n: 9, nome: 'x' }]), aprender(g), HOJE);
+  assert.deepEqual(n.itens.map((i) => [i.nome, i.categoria]), [['Pão Francês', 'Alimentação'], ['Cerveja Império Zero 350ml', 'Bebida'], ['Cerveja Império Zero 350ml', 'Bebida']]); assert.deepEqual(parecidos('XYZ 350ML', ['Cerveja 350ml']), []);
+});
+test('nota já lançada por foto sem chave é reconhecida no QR Code', () => {
+  const foto = preparar(doc({ data: '2026-12-19', total: 1012.97, itens: [item({ texto: 'TUDO', valor: 1012.97, valor_unitario: 1012.97 })] }), nada, HOJE), salvos = linhas(foto, 'c').map((l) => ({ ...l, valor_total: 1012.97 }));
+  const [n] = marcarRepetidas([preparar(lerPagina(paginaSP(CHAVE), CHAVE), nada, HOJE)], salvos); assert.equal(n.usar, false); assert.match(n.avisos[0], /Já existe/);
 });

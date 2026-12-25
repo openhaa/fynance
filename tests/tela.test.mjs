@@ -1,7 +1,7 @@
 // Percorre as telas com um Supabase falso em memória. Uso: node tests/tela.test.mjs [pasta-de-imagens]
-import { createRequire } from 'node:module'; import http from 'node:http'; import { readFile } from 'node:fs/promises'; import assert from 'node:assert/strict';
+import { createRequire } from 'node:module'; import http from 'node:http'; import { readFile, writeFile, mkdtemp } from 'node:fs/promises'; import { join } from 'node:path'; import { tmpdir } from 'node:os'; import assert from 'node:assert/strict';
 const { chromium } = createRequire(import.meta.url)('playwright');
-const tipos = { html: 'text/html', js: 'text/javascript', css: 'text/css', webp: 'image/webp', woff2: 'font/woff2', png: 'image/png', webmanifest: 'application/json' };
+const tipos = { html: 'text/html', js: 'text/javascript', css: 'text/css', webp: 'image/webp', woff2: 'font/woff2', png: 'image/png', wasm: 'application/wasm', webmanifest: 'application/json' };
 const srv = http.createServer(async (q, r) => { try { const p = new URL(q.url, 'http://x').pathname; const f = p === '/' ? '/index.html' : p; const b = await readFile(new URL('..' + f, import.meta.url)); r.writeHead(200, { 'content-type': tipos[f.split('.').pop()] || 'text/plain' }); r.end(b); } catch { r.writeHead(404); r.end(); } }).listen(0);
 const url = `http://localhost:${srv.address().port}/`;
 // Dryver falso: outro banco, com login próprio.
@@ -29,7 +29,12 @@ window.supabase={createClient(url){ if(url.includes('kjigtzybkiuretdvjzfr'))retu
  const functions={invoke:async(nome,{body})=>{R.push([nome,body]);await new Promise(r=>setTimeout(r,window.ESPERA||0));const x=LER.shift()();return x.erro?{data:null,error:{message:'non-2xx',context:{json:async()=>x}}}:{data:x,error:null}}};
  return {from:q,functions,rpc:async(nome,a)=>{R.push([nome,a]); if(nome==='coletar_dryver'){await new Promise(r=>setTimeout(r,window.ESPERA||0)); if(window.FALHA)return {data:null,error:{message:window.FALHA}}; const antes=T.ganhos.length+T.gastos.length, em=new Date().toISOString(); for(const [t,k] of [['ganhos','valor'],['gastos','valor_total']])for(const l of a.dados[t])if(!T[t].some(x=>x.id_externo===l.id_externo))T[t].push({id:'d'+l.id_externo,controle_id:c,fonte:'dryver',criado_em:em,...l,[k]:l.valor??l.quantidade*l.valor_unitario}); const novo=T.ganhos.length+T.gastos.length>antes; return {data:{ganhos:novo?1:0,gastos:novo?1:0,atualizados:0,removidos:0},error:null}} return {data:nome==='iniciar'?{pode_criar:true,gestor:${papel === 'dono'}}:nome==='criar_convite'?'a'.repeat(64):nome==='cruzar'?0:null,error:null}},
  auth:{getSession:async()=>({data:{session:logado?{user:u}:null}}),signInWithPassword:async({password})=>password==='certa'?(logado=true,{data:{},error:null}):{data:null,error:{message:'Invalid login credentials'}},signOut:async()=>({}),onAuthStateChange(){}}}}};`;
-const nav = await chromium.launch(); const pasta = process.argv[2];
+// Câmera falsa: um vídeo parado com o QR Code de uma nota inventada.
+const { montarChave } = await import('./codigos.mjs'); const qrcode = createRequire(import.meta.url)('../vendor/qrcode.js');
+const chaveQR = montarChave('3526121122233300018165001000000123112345678'), textoQR = `https://www.nfce.fazenda.sp.gov.br/qrcode?p=${chaveQR}|3|1`, video = join(await mkdtemp(join(tmpdir(), 'camera-')), 'qr.y4m');
+{ const q = qrcode(0, 'M'); q.addData(textoQR); q.make(); const L = 640, A = 480, n = q.getModuleCount(), y = Buffer.alloc(L * A, 235); for (let l = 0; l < n * 6; l++) for (let k = 0; k < n * 6; k++) if (q.isDark(Math.floor(l / 6), Math.floor(k / 6))) y[(120 + l) * L + 200 + k] = 16;
+  const quadro = Buffer.concat([Buffer.from('FRAME\n'), y, Buffer.alloc(L * A / 2, 128)]); await writeFile(video, Buffer.concat([Buffer.from(`YUV4MPEG2 W${L} H${A} F10:1 Ip A1:1 C420jpeg\n`), quadro, quadro])); }
+const nav = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', `--use-file-for-fake-video-capture=${video}`] }); const pasta = process.argv[2];
 async function abrir(papel, w) {
   const pg = await nav.newPage({ viewport: { width: w, height: 800 } }); const erros = [];
   pg.on('pageerror', (e) => erros.push(e.message)); pg.on('console', (m) => m.type() === 'error' && erros.push(m.text()));
@@ -85,7 +90,7 @@ try {
   await aba(p, 'Importar'); await p.getByText('Já coletado').waitFor(); await p.getByRole('button', { name: 'Desconectar' }).click(); await p.getByLabel('E-mail do Dryver').waitFor();
   // Nota: PDF de duas páginas, com falha em uma, conferência e gravação.
   const { PDFDocument } = createRequire(import.meta.url)('../vendor/pdf-lib.min.js'); const pdf = await PDFDocument.create(); pdf.addPage(); pdf.addPage();
-  await aba(p, 'Gastos'); await p.getByRole('button', { name: 'Lançar gasto' }).first().click(); await p.getByRole('button', { name: 'Ler nota por foto ou PDF' }).click();
+  await aba(p, 'Gastos'); await p.getByRole('button', { name: 'Lançar gasto' }).first().click(); await p.getByRole('button', { name: 'Ler nota por QR Code ou foto' }).click();
   await p.getByLabel(/Tirar foto/).setInputFiles({ name: 'notas.pdf', mimeType: 'application/pdf', buffer: Buffer.from(await pdf.save()) });
   await p.getByText('Muitas leituras seguidas.').waitFor(); if (pasta) await p.screenshot({ path: `${pasta}/nota-lendo.png` });
   await p.getByRole('button', { name: 'Tentar de novo' }).click(); await p.getByText('Os itens fecham com o total da nota: R$ 31,03').waitFor();
@@ -113,11 +118,11 @@ try {
   await p.getByRole('button', { name: 'Mês anterior' }).click();
   await p.evaluate(() => { T.gastos = T.gastos.filter((g) => g.fonte !== 'nota'); });
   // Foto: reduzida no aparelho antes de enviar.
-  await p.evaluate(() => { LER.push(() => ({ documentos: [] })); }); await p.getByRole('button', { name: 'Lançar gasto' }).first().click(); await p.getByRole('button', { name: 'Ler nota por foto ou PDF' }).click();
+  await p.evaluate(() => { LER.push(() => ({ documentos: [] })); }); await p.getByRole('button', { name: 'Lançar gasto' }).first().click(); await p.getByRole('button', { name: 'Ler nota por QR Code ou foto' }).click();
   await p.getByLabel(/Tirar foto/).setInputFiles(new URL('../assets/icone-512.png', import.meta.url).pathname); await p.getByText('Não encontrei nenhuma nota').waitFor();
   assert.equal(await p.evaluate(() => R.at(-1)[1].partes[0].tipo), 'image/jpeg'); await p.getByRole('button', { name: 'Fechar' }).click();
   // Multa: fica pendente com o nome oficial, aparece no Resumo, e o comprovante quita.
-  const ler = async (docs) => { await p.evaluate((x) => { LER.push(() => ({ documentos: x })); }, docs); await aba(p, 'Gastos'); await p.getByRole('button', { name: 'Lançar gasto' }).first().click(); await p.getByRole('button', { name: 'Ler nota por foto ou PDF' }).click(); await p.getByLabel(/Tirar foto/).setInputFiles(new URL('../assets/icone-512.png', import.meta.url).pathname); await p.getByText('Conferir notas').waitFor(); };
+  const ler = async (docs) => { await p.evaluate((x) => { LER.push(() => ({ documentos: x })); }, docs); await aba(p, 'Gastos'); await p.getByRole('button', { name: 'Lançar gasto' }).first().click(); await p.getByRole('button', { name: 'Ler nota por QR Code ou foto' }).click(); await p.getByLabel(/Tirar foto/).setInputFiles(new URL('../assets/icone-512.png', import.meta.url).pathname); await p.getByText('Conferir notas').waitFor(); };
   const daqui = (n) => { const d = new Date(Date.now() + n * 864e5); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
   const multa = { tipo: 'conta', local: 'Depto', cnpj: '11222333000181', data: daqui(-9), vencimento: daqui(3), total: 130.16, desconto_geral: 0, pagamento: null, parcelas: null, pago: false, chave: null, alerta: null, itens: [{ texto: 'MULTA', nome: 'Multa: velocidade', quantidade: 1, medida: 'UN', valor_unitario: 130.16, valor: 130.16, desconto: 0, categoria: 'Transporte', subcategoria: 'Multa' }] };
   await ler([multa]); assert.equal(await p.getByLabel('Situação').inputValue(), 'pagar'); assert.equal(await p.getByLabel('Local', { exact: true }).inputValue(), 'Detran'); await p.getByText('Detran Exemplo, CNPJ 11.222.333/0001-81').waitFor();
@@ -144,9 +149,18 @@ try {
   // Conta digitalizada em PDF: o QR Code é lido da foto da página, e o texto errado é descartado.
   const papel = await PDFDocument.create(), pg1 = papel.addPage([600, 1500]); pg1.drawImage(await papel.embedJpg(Buffer.from(foto, 'base64')), { x: 0, y: 0, width: 600, height: 1500 });
   await p.evaluate((x) => { LER.push(() => ({ documentos: [x] })); }, { ...multa, local: 'Água', cnpj: null, total: 82.6, pix: pixTeste.slice(0, -1) + 'x', linha_digitavel: boletoTeste, itens: [{ ...multa.itens[0], nome: 'Conta de água', valor: 82.6, valor_unitario: 82.6 }] });
-  await aba(p, 'Gastos'); await p.getByRole('button', { name: 'Lançar gasto' }).first().click(); await p.getByRole('button', { name: 'Ler nota por foto ou PDF' }).click();
+  await aba(p, 'Gastos'); await p.getByRole('button', { name: 'Lançar gasto' }).first().click(); await p.getByRole('button', { name: 'Ler nota por QR Code ou foto' }).click();
   await p.getByLabel(/Tirar foto/).setInputFiles({ name: 'conta.pdf', mimeType: 'application/pdf', buffer: Buffer.from(await papel.save()) }); await p.getByText('Para pagar: Pix para LOJA TESTE e código de barras.').waitFor(); if (pasta) await p.screenshot({ path: `${pasta}/conta-lida.png` });
   await p.getByRole('button', { name: 'Salvar' }).click(); await p.waitForFunction((x) => T.gastos.some((g) => g.a_pagar && g.pix === x), pixTeste);
+  // QR Code: a câmera lê, a Fazenda entrega os itens, e só o texto novo pede nome. Da segunda vez, a nota já está lançada.
+  const daFazenda = { ...multa, tipo: 'compra', local: 'LOJA LTDA', vencimento: null, data: daqui(-1), total: 6.5, desconto_geral: 0.5, pagamento: 'Crédito', pago: true, chave: chaveQR, itens: [{ texto: 'REF COLA 2L', quantidade: 1, medida: 'UN', valor_unitario: 7, valor: 7, desconto: 0 }] };
+  const camera = async (respostas) => { await p.evaluate((x) => { LER.push(...x.map((y) => () => y)); }, respostas); await p.getByRole('button', { name: 'Lançar gasto' }).first().click(); await p.getByRole('button', { name: 'Ler nota por QR Code ou foto' }).click(); if (pasta) await p.screenshot({ path: `${pasta}/qr-escolher.png` }); await p.getByRole('button', { name: 'Ler QR Code da nota' }).click(); };
+  await aba(p, 'Gastos'); await camera([{ erro: 'A Fazenda não respondeu.' }]); await p.getByText('A Fazenda não respondeu.').waitFor(); if (pasta) await p.screenshot({ path: `${pasta}/qr-falhou.png` });
+  await p.evaluate((x) => { LER.push(() => ({ documentos: [x] }), () => ({ itens: [{ n: 0, nome: 'Refrigerante Cola 2L', categoria: 'Bebida', subcategoria: 'Refrigerante' }] })); }, daFazenda); await p.getByRole('button', { name: 'Tentar de novo' }).click();
+  await p.getByText('Os itens fecham com o total da nota: R$ 6,50').waitFor(); if (pasta) await p.screenshot({ path: `${pasta}/qr-conferir.png` });
+  const pedidos = await p.evaluate(() => R.filter(([n]) => n === 'ler-qr').map(([, b]) => b)); assert.equal(pedidos[1].qr, textoQR); assert.deepEqual(pedidos[2].nomear.map((i) => i.texto), ['REF COLA 2L']);
+  await p.getByRole('button', { name: 'Salvar' }).click(); await p.getByText('1 item salvo.').waitFor(); assert.ok(await p.evaluate((x) => T.gastos.some((g) => g.descricao === 'Refrigerante Cola 2L' && g.categoria === 'Bebida' && g.id_externo === `${x}|1|REF COLA 2L`), chaveQR));
+  await camera([{ documentos: [daFazenda] }]); await p.getByText('Esta nota já foi lançada.').waitFor(); assert.equal(await p.evaluate(() => LER.length), 0); await p.getByRole('button', { name: 'Descartar' }).click(); await p.getByRole('button', { name: 'Descartar tudo?' }).click();
   // CNPJ digitado e data futura no lançamento à mão.
   await aba(p, 'Gastos'); await p.getByRole('button', { name: 'Lançar gasto' }).first().click(); await p.getByLabel('Local ou CNPJ').fill('11.222.333/0001-81'); await p.getByLabel('Local ou CNPJ').blur(); await p.getByText('Razão social: Detran Exemplo').waitFor();
   await p.getByLabel('Data').fill(daqui(5)); await p.getByLabel('Data').blur(); assert.equal(await p.getByLabel('Situação').inputValue(), 'pagar'); if (pasta) await p.screenshot({ path: `${pasta}/lancar-conta.png` }); await p.getByRole('button', { name: 'Fechar' }).click();

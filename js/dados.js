@@ -47,12 +47,14 @@ export async function todos(tabela, c, colunas = '*', filtro = {}) {
   return tudo;
 }
 // A função responde { erro } em português quando não consegue ler.
-export async function lerNota(corpo) {
-  const { data, error } = await sb.functions.invoke('ler-nota', { body: corpo });
+async function funcao(nome, corpo) {
+  const { data, error } = await sb.functions.invoke(nome, { body: corpo });
   if (!error) return data;
   let erro; try { erro = (await error.context.json()).erro; } catch { /* sem resposta da função */ }
   throw erro ? new Error(erro) : traduz(/Failed to send/i.test(error.message) ? 'Failed to fetch' : 'Não consegui ler agora. Tente de novo.');
 }
+export const lerNota = (corpo) => funcao('ler-nota', corpo);
+export const lerQR = (corpo) => funcao('ler-qr', corpo);
 export const inserir = (t, linha) => ok(sb.from(t).insert(linha));
 async function umaLinha(p) { if (!(await ok(p)).length) throw new Error('Seu acesso não permite esta ação.'); }
 export const empresas = (c) => ok(sb.from('empresas').select('*').eq('controle_id', c));
