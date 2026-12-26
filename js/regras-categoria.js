@@ -1,23 +1,24 @@
-// Categoria para o que só existe na fatura ou no extrato. A regra é aplicada na leitura, sem mudar o que veio do banco.
+// Tags para o que só existe na fatura ou no extrato. A regra é aplicada na leitura, sem mudar o que veio do banco.
 import { semAcento } from './regras.js';
 import { nomeLocal } from './metricas.js';
 import { lugar } from './painel.js';
+import { SEM_DETALHE, comTags, tagsDe } from './tags.js';
 
 // A regra mais específica vence.
 export function aplicarRegras(movs, regras) {
   if (!regras.length) return movs;
   const ordem = [...regras].sort((a, b) => b.texto.length - a.texto.length), memo = new Map();
-  const achar = (local) => { if (!memo.has(local)) { const n = semAcento(nomeLocal(local)), t = semAcento(local); memo.set(local, ordem.find((r) => n.includes(r.texto) || t.includes(r.texto))?.categoria || null); } return memo.get(local); };
-  return movs.map((m) => { if (m.detalhado || m.natureza !== 'gasto' || m.categoria !== 'Sem detalhe') return m; const c = achar(m.local); return c ? { ...m, categoria: c, regra: true } : m; });
+  const achar = (local) => { if (!memo.has(local)) { const n = semAcento(nomeLocal(local)), t = semAcento(local); memo.set(local, ordem.find((r) => n.includes(r.texto) || t.includes(r.texto)) || null); } return memo.get(local); };
+  return movs.map((m) => { if (m.detalhado || m.natureza !== 'gasto' || m.categoria !== SEM_DETALHE) return m; const r = achar(m.local); return r ? comTags({ ...m, tags: tagsDe(r), regra: true }) : m; });
 }
 // O texto da regra é o nome limpo do banco, para valer nas próximas faturas.
 export const textoRegra = (local) => semAcento(nomeLocal(local)).trim().slice(0, 120);
 
 const vazios = (campos) => campos.filter(([x]) => !String(x || '').trim()).map(([, nome]) => nome);
 // O que falta em uma compra ou em um ganho, na ordem em que os campos aparecem.
-export const faltando = (v, temSubcategoria = true, ganho = false) => ganho ? vazios([[v.local, 'de quem veio'], [v.descricao, 'o que foi'], [v.categoria, 'categoria'], [v.tipo, 'tipo de ganho']]) : vazios([[v.local, 'local'], [v.descricao, 'o que foi'], [v.categoria, 'categoria'], [v.subcategoria || !temSubcategoria, 'subcategoria'], [v.tipo, 'tipo de custo']]);
+export const faltando = (v, ganho = false) => vazios([[v.local, ganho ? 'de quem veio' : 'local'], [v.descricao, 'o que foi'], [v.tags?.length, 'ao menos uma tag'], [v.tipo, ganho ? 'tipo de ganho' : 'tipo de custo']]);
 
-// Como a pessoa costuma classificar um lugar: a categoria com pelo menos 60% do valor, no lançamento mais recente dela.
+// Como a pessoa costuma classificar um lugar: a tag principal com pelo menos 60% do valor, no lançamento mais recente dela.
 export function classificacaoDoLocal(local, gastos) {
   const quanto = (g) => Number(g.valor_total ?? g.valor);
   const n = semAcento(local).trim(), daqui = gastos.filter((g) => semAcento(g.local).trim() === n), votos = {}; let total = 0;
@@ -33,11 +34,11 @@ export function semDetalhe(movs, gastos, hoje, nomes = {}, desde = '0000', fora 
   for (const m of movs) {
     if (m.detalhado || m.natureza !== natureza || m.conferir || m.data > hoje || m.data < desde || fora.has(m.id)) continue;
     const nome = lugar(m, nomes), texto = ganho ? semAcento(nome) : textoRegra(m.local); if (texto.length < 3) continue; // no ganho, o texto do banco traz conta e documento de quem mandou
-    const g = r.get(texto) || { texto, nome, categoria: m.regra || m.categoria !== 'Sem detalhe' ? m.categoria : null, total: 0, movs: [] }; g.total += Number(m.valor); g.movs.push(m); r.set(texto, g);
+    const g = r.get(texto) || { texto, nome, tags: m.regra || m.categoria !== SEM_DETALHE ? tagsDe(m) : [], total: 0, movs: [] }; g.total += Number(m.valor); g.movs.push(m); r.set(texto, g);
   }
   const memo = new Map(), porLocal = gastos.reduce((t, g) => { const k = semAcento(g.local).trim(); if (t.has(k)) t.get(k).push(g); else t.set(k, [g]); return t; }, new Map());
-  const sugerir = (nome) => { const k = semAcento(nome).trim(); if (!memo.has(k)) memo.set(k, classificacaoDoLocal(nome, porLocal.get(k) || [])?.categoria || null); return memo.get(k); };
-  return [...r.values()].map((g) => ({ ...g, vezes: g.movs.length, movs: g.movs.sort((a, b) => b.data.localeCompare(a.data)), total: Math.round(g.total * 100) / 100, sugestao: g.categoria ? null : sugerir(g.nome) })).sort((a, b) => b.total - a.total);
+  const sugerir = (nome) => { const k = semAcento(nome).trim(); if (!memo.has(k)) memo.set(k, classificacaoDoLocal(nome, porLocal.get(k) || [])); return memo.get(k) && tagsDe(memo.get(k)); };
+  return [...r.values()].map((g) => ({ ...g, vezes: g.movs.length, movs: g.movs.sort((a, b) => b.data.localeCompare(a.data)), total: Math.round(g.total * 100) / 100, sugestao: g.tags.length ? null : sugerir(g.nome) })).sort((a, b) => b.total - a.total);
 }
 
 const cents = (n) => Math.round(Number(n || 0) * 100);

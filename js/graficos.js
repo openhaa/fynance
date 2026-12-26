@@ -91,7 +91,7 @@ export function partes(lista) {
 
 // Tabela em que a cor cresce com o valor. O número fica em cada célula, então a cor nunca é a única pista.
 export function calor({ meses, linhas: ls, maior }, nomeCurto, abrir) {
-  return h('div', { class: 'rolar', tabindex: '0', role: 'group', 'aria-label': 'Categorias por mês' }, h('table', { class: 'calor' }, h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Categoria'), meses.map((m) => h('th', { scope: 'col' }, nomeCurto(m))))),
+  return h('div', { class: 'rolar', tabindex: '0', role: 'group', 'aria-label': 'Tags por mês' }, h('table', { class: 'calor' }, h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Tag'), meses.map((m) => h('th', { scope: 'col' }, nomeCurto(m))))),
     h('tbody', {}, ls.map((l) => h('tr', {}, h('th', { scope: 'row' }, l.nome), l.valores.map((v, i) => { const p = maior ? Math.sqrt(v / maior) : 0, b = h('button', { type: 'button', title: `${l.nome}, ${nomeCurto(meses[i])}: ${reais(v)}`, 'aria-label': `${l.nome}, ${nomeCurto(meses[i])}: ${reais(v)}`, class: p > 0.62 ? 'cheia' : null, disabled: !v, onclick: () => abrir(l.nome, meses[i]) }, v ? curto(Math.round(v)) : '·'); b.style.setProperty('--p', `${Math.round(p * 100)}%`); return h('td', {}, b); }))))));
 }
 

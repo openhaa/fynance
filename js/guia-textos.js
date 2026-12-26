@@ -30,6 +30,7 @@ export const PASSOS = {
   metricas: { passos: [
     { id: 'me-1', alvo: T, titulo: 'Métricas: compare preços', texto: 'Mostra o que você mais compra, o que saiu mais caro e em que lugar cada produto custa menos.' },
     { id: 'me-2', alvo: '.cabecalho .segmentos', titulo: 'Semana, mês, ano ou tudo', texto: 'Escolha o período que quer analisar.' },
+    { id: 'me-4', alvo: '.por-tag', titulo: 'Some um assunto inteiro', texto: 'Escolha uma tag, como Imposto, e veja o total de tudo que tem ela, com o gráfico. Junte duas para ver só o que tem as duas.' },
     { id: 'me-3', alvo: '.metricas .busca', titulo: 'O preço de um produto', texto: 'Digite, por exemplo, arroz, e toque em Ver preços para ver o menor e o maior preço que já pagou.' }] },
   orcamento: { passos: [
     { id: 'or-1', alvo: T, titulo: 'Orçamento: um limite para gastar', texto: 'Você decide quanto quer gastar por mês em cada assunto, e o Fynance avisa quando estiver chegando perto.' },
@@ -67,8 +68,8 @@ export const PASSOS = {
   // Janelas
   lancar: { janela: true, passos: [
     { id: 'la-1', alvo: '.ler-nota', titulo: 'Deixe a nota preencher para você', texto: 'Aponte a câmera para o QR Code do cupom ou tire uma foto da nota. O Fynance lê os produtos e os preços.' },
-    { id: 'la-2', alvo: 'form', titulo: 'Estes campos vêm da nota', texto: 'Data, loja, produto, preço e categoria chegam prontos, um para cada item. Você confere antes de salvar.', campos: [['[name=data]', 'Data da nota'], ['[name=local]', 'Mercado'], ['[name=descricao]', 'Arroz 5 kg'], ['[name=quantidade]', '1'], ['[name=valor_unitario]', '24,90'], ['[name=categoria]', 'Alimentação']] },
-    { id: 'la-3', alvo: '[name=descricao]', titulo: 'Sem nota? Digite', texto: 'Diga onde foi, o que comprou e quanto custou. Se já comprou antes, a categoria vem sozinha.' },
+    { id: 'la-2', alvo: 'form', titulo: 'Estes campos vêm da nota', texto: 'Data, loja, produto, preço e tags chegam prontos, um para cada item. Você confere antes de salvar.', campos: [['[name=data]', 'Data da nota'], ['[name=local]', 'Mercado'], ['[name=descricao]', 'Arroz 5 kg'], ['[name=quantidade]', '1'], ['[name=valor_unitario]', '24,90'], ['[name=tags]', 'Alimentação']] },
+    { id: 'la-3', alvo: '[name=descricao]', titulo: 'Sem nota? Digite', texto: 'Diga onde foi, o que comprou e quanto custou. Se já comprou antes, as tags vêm sozinhas.' },
     { id: 'la-4', alvo: '[name=situacao]', titulo: 'Já pagou ou vai pagar?', texto: 'Para uma conta que ainda vai vencer, troque aqui. Ela aparece no Resumo até você pagar.' },
     { id: 'la-5', alvo: '.mais-detalhes > summary', titulo: 'O resto é opcional', texto: 'Quantidade, parcelas e quem pagou ficam guardados aqui, para quando precisar.' }] },
   ganho: { janela: true, passos: [
@@ -80,7 +81,7 @@ export const PASSOS = {
     { id: 'no-3', alvo: '.marcar', titulo: 'Nota comprida?', texto: 'Tire mais de uma foto e marque esta opção, para o Fynance juntar tudo em uma nota só.' }] },
   conferirNota: { janela: true, passos: [
     { id: 'cn-1', alvo: '.nota-lida', titulo: 'Confira antes de salvar', texto: 'Veja se a loja, a data e o total estão certos. Nada foi salvo ainda.' },
-    { id: 'cn-2', alvo: '.itens-nota li', titulo: 'Algo errado em um item?', texto: 'Toque nele para corrigir o nome, o preço ou a categoria. O Fynance aprende para a próxima.' },
+    { id: 'cn-2', alvo: '.itens-nota li', titulo: 'Algo errado em um item?', texto: 'Toque nele para corrigir o nome, o preço ou as tags. O Fynance aprende para a próxima.' },
     { id: 'cn-3', alvo: '.rodape .forte', titulo: 'Tudo certo? Salve', texto: 'Os produtos entram nos seus gastos de uma vez.' }] },
   pagar: { janela: true, passos: [
     { id: 'pg-1', alvo: '.codigos', titulo: 'O código para pagar', texto: 'Guarde aqui o Pix ou o código de barras da conta e copie na hora de pagar no aplicativo do banco.' },

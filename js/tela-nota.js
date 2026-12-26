@@ -3,7 +3,7 @@ import * as db from './dados.js';
 import { h, icone } from './ui.js';
 import { simples } from './preferencias.js';
 import { reais, numero, hojeISO, dataBR, podeEditar } from './regras.js';
-import { campoCategoria } from './campo-categoria.js';
+import { campoTags } from './campo-tags.js';
 import { campoPagamento } from './campo-pagador.js';
 import { pixDaFoto, abrirCamera } from './ler-qr.js';
 import { lerPix } from './pagamento.js';
@@ -80,7 +80,7 @@ export function abrirNota(E, d) {
     const [doc] = (await db.lerQR({ controle: este.controle, qr: t.qr })).documentos, novos = semNome(doc, aprender(E.gastos, E.empresas), E.gastos);
     if (!novos.length) return [doc];
     try { return [darNomes(doc, novos, (await db.lerQR({ controle: este.controle, loja: doc.local, categorias: este.lista.categorias, nomear: novos })).itens)]; }
-    catch { return [{ ...doc, alerta: ['Não consegui sugerir os nomes. Confira nome e categoria dos itens.', doc.alerta].filter(Boolean).join(' ') }]; }
+    catch { return [{ ...doc, alerta: ['Não consegui sugerir os nomes. Confira o nome e as tags dos itens.', doc.alerta].filter(Boolean).join(' ') }]; }
   }
 
   async function comecar(arquivos, juntas) {
@@ -175,15 +175,14 @@ export function abrirNota(E, d) {
     const linhaItem = (nota, item, mudou) => {
       const nome = h('span', { class: 'nome' }), valor = h('span', { class: 'valor' }), conta = h('small', {});
       const pintar = () => { nome.textContent = item.nome || 'Sem nome'; valor.textContent = item.falta ? 'Sem valor' : reais(valorItem(item)); valor.className = `valor${item.falta ? ' alerta' : ''}`;
-        conta.textContent = [item.categoria || 'Sem categoria', item.quantidade !== 1 || item.medida !== 'UN' ? `${br(item.quantidade)} ${item.medida} × ${reais(item.valor_unitario)}` : '', item.desconto > 0 ? `desconto ${reais(item.desconto)}` : ''].filter(Boolean).join(' · '); mudou(); };
+        conta.textContent = [item.tags.join(', ') || 'Sem tags', item.quantidade !== 1 || item.medida !== 'UN' ? `${br(item.quantidade)} ${item.medida} × ${reais(item.valor_unitario)}` : '', item.desconto > 0 ? `desconto ${reais(item.desconto)}` : ''].filter(Boolean).join(' · '); mudou(); };
       const num = (k) => (ev) => { item[k] = numero(ev.target.value || (k === 'desconto' ? '0' : '')) ?? NaN; if (k === 'valor_unitario') item.falta = Number.isNaN(item[k]); pintar(); };
       const txt = (k) => (ev) => { item[k] = ev.target.value; pintar(); };
-      const cat = campoCategoria(E.gastos, item.categoria, item.subcategoria, (c, s) => { item.categoria = c; item.subcategoria = s; pintar(); });
+      const cat = campoTags(E.gastos, item.tags, (t) => { item.tags = t; pintar(); });
       const corpo = h('div', { class: 'campos-item' }, item.texto && h('p', { class: 'fraco' }, `Na nota: ${item.texto}`),
-        campo('Nome', { value: item.nome, list: 'n-item', oninput: txt('nome'), onchange: () => { Object.assign(item, classificarItem(item, este.sabe)); cat.definir(item.categoria, item.subcategoria); pintar(); } }),
+        campo('Nome', { value: item.nome, list: 'n-item', oninput: txt('nome'), onchange: () => { Object.assign(item, classificarItem(item, este.sabe)); cat.definir(item.tags); pintar(); } }),
         h('div', { class: 'dupla' }, campo('Quantidade', { value: br(item.quantidade), inputmode: 'decimal', oninput: num('quantidade') }), campo('Medida', { value: item.medida, list: 'n-medida', oninput: txt('medida') }),
-          campo('Valor unitário (R$)', { value: item.falta ? '' : br(item.valor_unitario), inputmode: 'decimal', oninput: num('valor_unitario') }), campo('Desconto (R$)', { value: br(item.desconto), inputmode: 'decimal', oninput: num('desconto') }),
-          ...cat.campos),
+          campo('Valor unitário (R$)', { value: item.falta ? '' : br(item.valor_unitario), inputmode: 'decimal', oninput: num('valor_unitario') }), campo('Desconto (R$)', { value: br(item.desconto), inputmode: 'decimal', oninput: num('desconto') })), cat.el,
         h('button', { type: 'button', class: 'perigo', onclick: () => { nota.itens.splice(nota.itens.indexOf(item), 1); li.remove(); mudou(); } }, 'Tirar este item'));
       const li = h('li', {}, h('details', {}, h('summary', {}, nome, valor, conta), corpo)); pintar();
       return li;

@@ -1,6 +1,6 @@
 // De onde saiu o pagamento: quem pagou e por qual instituição. A segunda lista mostra só as contas da primeira pessoa.
 import { h, botaoIcone } from './ui.js';
-import { campoLista } from './campo-categoria.js';
+import { campoLista } from './campo-lista.js';
 import { contasDe, BANCOS, FORMAS_PAGAMENTO, numero, reais } from './regras.js';
 
 export function campoPagador(E, pagador, instituicao, aoMudar = () => {}) {

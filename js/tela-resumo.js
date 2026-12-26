@@ -1,4 +1,4 @@
-// Aba Resumo: saldo do mês, doze meses de ganhos e gastos, categorias e últimos lançamentos.
+// Aba Resumo: saldo do mês, doze meses de ganhos e gastos, tags e últimos lançamentos.
 import { h, icone, barra, nomeMes, somaMes } from './ui.js';
 import { simples } from './preferencias.js';
 import { reais, dataBR, hojeISO, resumo, porMes, podeLancar, podeEditar, contasAPagar, diasAte, prazo, atrasos } from './regras.js';
@@ -40,8 +40,8 @@ export function telaResumo(E, { cabecalho, seletorMes, editar, irPara, mudarMes,
         h('span', { class: 'valor' }, reais(c.total)), podeEditar(E.papel) && h('button', { 'aria-label': `Pagar ${c.ids.length > 1 ? c.local : c.descricao}`, onclick: () => pagar(c) }, 'Pagar')))),
       contas.length > 5 && h('button', { class: 'link', onclick: () => { E.todasContas = !E.todasContas; mudarMes(mes); } }, E.todasContas ? 'Mostrar menos' : `Mostrar todas as ${contas.length}`)),
     h('div', { class: 'duas' },
-      h('section', { class: 'painel' }, h('h2', {}, 'Gastos por categoria'), cats.length
-        ? h('ul', { class: 'ranking' }, visiveis.map(([c, v]) => h('li', {}, h('button', { onclick: () => irPara('gastos', c), title: `Ver gastos de ${c}` },
+      h('section', { class: 'painel' }, h('h2', {}, 'Gastos por tag principal'), cats.length
+        ? h('ul', { class: 'ranking' }, visiveis.map(([c, v]) => h('li', {}, h('button', { onclick: () => irPara('gastos', '', { tags: [c], principal: true }), title: `Ver gastos de ${c}` },
           h('span', { class: 'nome' }, c), h('span', { class: 'parte' }, `${Math.round((v / r.gastos) * 100)}%`), h('span', { class: 'valor' }, reais(v)), barra(v / topo)))))
         : h('p', { class: 'fraco' }, 'Nenhum gasto neste mês.'),
       cats.length > 8 && h('button', { class: 'link', onclick: () => { E.todasCategorias = !E.todasCategorias; mudarMes(mes); } }, E.todasCategorias ? 'Mostrar menos' : `Mostrar todas as ${cats.length}`),

@@ -1,4 +1,4 @@
-// Categorias de gastos e as subcategorias de cada uma. As que a pessoa criou se somam a estas.
+// Vocabulário inicial das tags: assuntos principais e o que costuma acompanhar cada um. As que a pessoa criou se somam a estas (js/tags.js).
 import { semAcento } from './regras.js';
 
 const lista = (t) => t.split('|');
@@ -17,7 +17,7 @@ export const CATEGORIAS = {
   'Imposto': lista('INSS|Imposto de Renda|IOF|MEI|Contribuição sindical|Taxas do governo'),
   'Investimento': lista('FGTS|Reserva|Previdência privada|Renda fixa|Ações e fundos'),
   'Juros e tarifas': lista('Multa por atraso|Juros e multas|Taxas do cartão e parcelamento|Anuidade do cartão|Tarifa bancária|Cheque especial'),
-  'Limpeza': lista('Casa|Cozinha|Banheiro|Roupas|Aromatizantes'),
+  'Limpeza': lista('Casa|Cozinha|Banheiro|Lavar roupa|Aromatizantes'),
   'Moradia': lista('Aluguel|Financiamento|Condomínio|IPTU|Energia elétrica|Água e esgoto|Gás|Manutenção e reforma|Segurança|Seguro residencial'),
   'Outros': [],
   'Pets': lista('Ração|Petiscos|Veterinário|Remédio|Banho e tosa|Higiene|Acessórios|Transporte'),
@@ -45,7 +45,7 @@ export const subcategorias = (categoria, gastos) => lembrar(gastos, `>${semAcent
   const padrao = Object.keys(CATEGORIAS).find((c) => igual(c, categoria));
   return juntar(padrao ? CATEGORIAS[padrao] : [], gastos.filter((g) => igual(g.categoria, categoria)).map((g) => g.subcategoria));
 });
-// Ganhos têm só categoria, sem subcategoria. O nome que a pessoa já usa vale antes do sugerido.
+// Tags principais dos ganhos. O nome que a pessoa já usa vale antes do sugerido.
 const DE_GANHOS = lista('Salário|Benefício|Serviços prestados|Aluguel recebido|Venda|Família|Presente|Reembolso|Restituição de imposto|FGTS|Empréstimo|Cashback|Rendimentos|Outros');
 export const categoriasGanhos = (ganhos) => lembrar(ganhos, 'ganhos', () => juntar(ganhos.map((g) => g.categoria), DE_GANHOS));
 // Lista "Categoria > Subcategoria" enviada para a leitura de notas.

@@ -2,8 +2,13 @@
 import { h, icone, botaoIcone, barra } from './ui.js';
 import { reais, dataBR, hojeISO, semAcento, atrasos, emDias } from './regras.js';
 import { PERIODOS, intervalo, vizinho, compras, metricas, historico, catalogo, apelidos, chaveItem, multasEImpostos } from './metricas.js';
+import { SEM_DETALHE, analisarTags, tagsUsadas } from './tags.js';
+import { campoTags } from './campo-tags.js';
+import { fluxo } from './painel.js';
+import { barras as barrasTag, colunas, emTabela, legenda } from './graficos.js';
+import { SERIES, nomesDosPassos } from './tela-painel.js';
 
-const V = { tipo: 'ano', ref: hojeISO(), contas: false, busca: '' };
+const V = { tags: null,  tipo: 'ano', ref: hojeISO(), contas: false, busca: '' };
 let memo = {};
 function base(E) {
   if (memo.gastos !== E.gastos) memo = { gastos: E.gastos, compras: compras(E.gastos.filter((g) => !g.a_pagar)), nomes: apelidos(E.gastos) };
@@ -20,7 +25,7 @@ function rotulo(tipo, ref) {
   return `${dataBR(ini)} a ${dataBR(fim)}`;
 }
 
-export function telaMetricas(E, { cabecalho, desenhar, abrirJanela }) {
+export function telaMetricas(E, { cabecalho, desenhar, abrirJanela, irPara }) {
   const hoje = hojeISO(), { compras: todas, nomes } = base(E), [ini, fim] = intervalo(V.tipo, V.ref);
   const m = metricas(todas, E.movs, { ini, fim, hoje, contas: V.contas, nomes });
   const abrirItem = (chave) => { const r = historico(todas, chave, hoje); if (r) abrirJanela(r.nome, detalhe(r)); };
@@ -51,7 +56,7 @@ export function telaMetricas(E, { cabecalho, desenhar, abrirJanela }) {
         h('span', { class: 'qual', 'aria-live': 'polite' }, rotulo(V.tipo, V.ref)),
         V.tipo !== 'tudo' && botaoIcone('depois', 'Próximo período', () => { V.ref = vizinho(V.tipo, V.ref, 1); desenhar(); }, { 'data-foco': 'per-depois', disabled: fim >= hoje })),
       h('label', { class: 'marcar' }, h('input', { type: 'checkbox', checked: V.contas, 'data-foco': 'per-contas', onchange: (ev) => { V.contas = ev.target.checked; desenhar(); } }), 'Incluir contas e assinaturas')),
-    painelAtrasos(E, hoje, ini, fim), painelMultas(E, hoje, ini, fim),
+    painelTags(E, hoje, ini, fim, { desenhar, irPara }), painelAtrasos(E, hoje, ini, fim), painelMultas(E, hoje, ini, fim),
     h('div', { class: 'duas metricas' }, h('div', { class: 'pilha' },
       h('section', { class: 'painel' }, h('h2', {}, 'Itens mais comprados'), m.comprados.length
         ? barras(m.comprados, (i) => i.vezes, (i) => [i.nome, [`${num(i.qtd)} ${i.medida}`, reais(i.total)], vezes(i.vezes)], (i) => abrirItem(i.chave))
@@ -65,6 +70,30 @@ export function telaMetricas(E, { cabecalho, desenhar, abrirJanela }) {
       h('section', { class: 'painel' }, h('h2', {}, 'Locais mais frequentes'), m.locais.length
         ? barras(m.locais, (l) => l.vezes, (l) => [l.nome, [reais(l.total)], `${l.vezes} ${l.vezes === 1 ? 'dia' : 'dias'}`])
         : vazio('Nenhuma compra neste período.'), h('p', { class: 'fraco nota' }, 'Inclui a fatura e o extrato, mesmo sem os itens.'))))];
+}
+
+// Tudo que tem as tags escolhidas, de qualquer assunto: Imposto reúne IPTU, INSS e IR. Não depende de "Incluir contas".
+function painelTags(E, hoje, ini, fim, { desenhar, irPara }) {
+  const usadas = tagsUsadas(E.movs); if (!usadas.length) return null;
+  V.tags = (V.tags || (usadas.includes('Imposto') ? ['Imposto'] : [])).filter((t) => usadas.includes(t));
+  const trocar = (tags) => { V.tags = tags; V.todas = false; desenhar(); }, a = analisarTags(E.movs, V.tags, ini, fim, hoje), vezesDe = (n) => `${n} ${n === 1 ? 'lançamento' : 'lançamentos'}`;
+  const seletor = campoTags(E.movs, V.tags, trocar, { filtro: true, rotulo: 'Tags', foco: 'metrica-tags', opcoes: usadas });
+  const topo = [h('h2', {}, 'Por tag'), h('p', { class: 'fraco' }, V.tags.length > 1 ? 'Só o que tem todas as tags escolhidas.' : 'Escolha uma tag, ou junte várias para ver só o que tem todas.'), seletor.el];
+  const soGanhos = !a.gastos && a.ganhos > 0, lista = (soGanhos ? a.juntoGanhos : V.tags.length ? a.juntoGastos : a.juntoGastos.filter((t) => t.nome !== SEM_DETALHE)), visiveis = V.todas ? lista : lista.slice(0, 8);
+  const junto = lista.length > 0 && [h('h3', {}, V.tags.length ? 'Outras tags nestes lançamentos' : 'Tags com mais gastos'), h('p', { class: 'fraco' }, 'Um lançamento entra em cada uma das suas tags. Toque para escolher.'),
+    barrasTag(visiveis.map((t) => ({ ...t, nota: vezesDe(t.vezes) })), { classe: soGanhos ? 'ganhos' : 'gastos', abrir: (t) => trocar([...V.tags, t.nome]) }),
+    lista.length > 8 && h('button', { type: 'button', class: 'link', onclick: () => { V.todas = !V.todas; desenhar(); } }, V.todas ? 'Mostrar menos' : `Mostrar todas as ${lista.length}`)];
+  if (!V.tags.length) return h('section', { class: 'painel cartao por-tag' }, topo, junto || h('p', { class: 'fraco' }, 'Nenhum gasto com tag neste período.'));
+  if (!a.pagos.length) return h('section', { class: 'painel cartao por-tag' }, topo, h('p', { class: 'fraco' }, a.aPagar > 0 ? `Nada pago neste período. A pagar: ${reais(a.aPagar)}.` : 'Nada com estas tags neste período.'));
+  const tudo = V.tipo === 'tudo', de = tudo ? a.de : ini, ate = tudo ? a.ate : fim < hoje ? fim : hoje, f = fluxo(a.pagos, de, ate), { cadaPasso, nomePasso, tituloPasso } = nomesDosPassos(f);
+  const usa = SERIES.map((s, i) => [s, i ? 'gastos' : 'ganhos']).filter(([, k]) => a[k] > 0), quais = V.tags.join(' e ');
+  const ver = (aba) => irPara(aba, '', { tags: V.tags, de, ate });
+  return h('section', { class: 'painel cartao por-tag' }, topo,
+    h('div', { class: 'numeros' }, a.nGastos > 0 && h('div', {}, 'Gastos', h('b', {}, reais(a.gastos)), h('small', {}, vezesDe(a.nGastos), a.aPagar > 0 && `, mais ${reais(a.aPagar)} a pagar`)), a.nGanhos > 0 && h('div', {}, 'Ganhos', h('b', {}, reais(a.ganhos)), h('small', {}, vezesDe(a.nGanhos)))),
+    usa.length > 0 && f.linhas.length > 1 && [usa.length > 1 && legenda(usa.map(([s]) => s)), colunas({ rotulo: `${quais} ${cadaPasso}`, altura: 200, series: usa.map(([s]) => s), dados: f.linhas.map((l) => ({ rotulo: nomePasso(l), titulo: tituloPasso(l), valores: usa.map(([, k]) => l[k]) })) }),
+      emTabela(['Período', ...usa.map(([s]) => s.nome)], f.linhas.map((l) => [tituloPasso(l), ...usa.map(([, k]) => reais(l[k]))]))],
+    h('div', { class: 'acoes-linha' }, a.nGastos > 0 && h('button', { type: 'button', class: 'link', onclick: () => ver('gastos') }, 'Ver os gastos'), a.nGanhos > 0 && h('button', { type: 'button', class: 'link', onclick: () => ver('ganhos') }, 'Ver os ganhos')),
+    junto);
 }
 
 // O que está vencido vale para hoje; o que foi pago com atraso segue o período escolhido, pelo vencimento.

@@ -25,7 +25,7 @@ try {
     assert.equal(await conferir('lancar'), 'Estes campos vêm da nota'); assert.equal(await p.locator('.guia-exemplo').count(), 5); await foto(p, `guia-${w}-lancar-2`); assert.equal(await p.locator('#janela [name=local]').inputValue(), '');
     await guia.getByRole('button', { name: 'Voltar' }).click(); assert.equal(await conferir('lancar'), 'Deixe a nota preencher para você'); await seguir(); await passear('lancar-resto');
     assert.ok(await p.getByLabel('Quantidade').isHidden()); await foto(p, `lancar-simples-${w}`);
-    await p.getByLabel('Onde comprou').fill('Mercado'); await p.getByLabel('O que comprou').fill('Arroz'); await p.getByLabel('Valor (R$)').fill('24,90'); await p.getByLabel('Categoria', { exact: true }).selectOption('Alimentação'); await p.getByRole('button', { name: 'Salvar' }).click();
+    await p.getByLabel('Onde comprou').fill('Mercado'); await p.getByLabel('O que comprou').fill('Arroz'); await p.getByLabel('Valor (R$)').fill('24,90'); await p.getByRole('button', { name: 'Adicionar a tag Alimentação' }).click(); await p.getByRole('button', { name: 'Salvar' }).click();
     // Com o primeiro gasto, o Resumo explica só o que ainda não tinha aparecido.
     await guia.waitFor(); const depois = await passear('resumo-2'); assert.ok(depois.includes('Quanto sobrou no mês') && depois.every((t) => !vistos.includes(t))); await p.getByText('1 de 3 feitos').waitFor(); await foto(p, `resumo-simples-${w}`);
     const g = await p.evaluate(() => T.gastos[0]); assert.deepEqual([g.quantidade, g.medida, g.valor_unitario, g.parcelas, g.tipo_custo, g.a_pagar], [1, 'UN', 24.9, 1, 'Variável', false]);

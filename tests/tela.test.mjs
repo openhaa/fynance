@@ -1,15 +1,15 @@
 // Percorre as telas com um Supabase falso em memória. Uso: node tests/tela.test.mjs [pasta-de-imagens]
-import { createRequire } from 'node:module'; import assert from 'node:assert/strict'; import { aba, abrir, chaveQR, montarChave, nav, pasta, srv, textoQR } from './navegador.mjs';
+import { createRequire } from 'node:module'; import assert from 'node:assert/strict'; import { aba, abrir, chaveQR, tags, tagsNa, montarChave, nav, pasta, srv, textoQR } from './navegador.mjs';
 try {
   const [p, e] = await abrir('dono', 390);
   await p.getByText('sem os itens').waitFor(); if (pasta) await p.screenshot({ path: `${pasta}/resumo.png` });
   await aba(p, 'Gastos'); await p.getByText('Arroz <b>5kg</b>').waitFor(); if (pasta) await p.screenshot({ path: `${pasta}/gastos.png` });
   await p.getByRole('button', { name: 'Lançar gasto' }).click();
   await p.getByLabel('Local ou CNPJ').fill('Feira'); await p.getByLabel('Item').fill('Pão'); await p.getByLabel('Item').blur();
-  assert.equal(await p.getByLabel('Categoria', { exact: true }).inputValue(), 'Alimentação');
-  // As subcategorias seguem a categoria, e dá para criar outra.
-  await p.getByLabel('Categoria', { exact: true }).selectOption('Transporte'); const subs = await p.getByLabel('Subcategoria').locator('option').allTextContents(); assert.ok(subs.includes('Multa') && !subs.includes('Frutas'));
-  await p.getByLabel('Subcategoria').selectOption('+'); await p.getByLabel('Subcategoria').fill('Balsa'); assert.equal(await p.getByLabel('Subcategoria').inputValue(), 'Balsa'); await p.getByLabel('Categoria', { exact: true }).selectOption('Alimentação'); assert.equal(await p.getByLabel('Subcategoria').inputValue(), '');
+  assert.deepEqual(await tagsNa(p), ['Alimentação']);
+  // Quantas tags quiser: IPTU traz Imposto junto, a grafia já usada vale, a repetida não entra e qualquer uma pode ser a principal.
+  await tags(p, ['Moradia', 'iptu', 'IPTU'], true); assert.deepEqual(await tagsNa(p), ['Moradia', 'IPTU', 'Imposto']); await p.getByRole('button', { name: 'Usar Imposto como principal' }).click(); assert.deepEqual(await tagsNa(p), ['Imposto', 'Moradia', 'IPTU']);
+  await p.getByRole('button', { name: 'Tirar a tag Imposto' }).click(); await tags(p, ['Balsa da ilha']); assert.deepEqual(await tagsNa(p), ['Moradia', 'IPTU', 'Balsa da ilha']); await tags(p, ['Alimentação', 'Básico'], true);
   await p.getByLabel('Quantidade').fill('0,5'); await p.getByLabel('Valor unitário').fill('12,40'); await p.getByText('Total: R$ 6,20').waitFor();
   if (pasta) await p.screenshot({ path: `${pasta}/lancar.png` });
   // As instituições seguem quem pagou.
@@ -28,7 +28,7 @@ try {
   await p.getByRole('button', { name: /Editar Arroz/ }).click(); await p.getByRole('button', { name: 'Apagar' }).click(); await p.getByRole('button', { name: 'Apagar de vez?' }).click();
   await p.waitForFunction(() => !T.gastos.some((g) => g.id === 'g1'));
   await aba(p, 'Métricas'); await p.getByRole('button', { name: 'Vida toda' }).click(); await p.getByText('Itens mais comprados').waitFor();
-  await p.locator('.ranking').first().getByRole('button').first().click(); await p.getByText('Menor preço').waitFor(); await p.getByRole('button', { name: 'Fechar' }).click();
+  await p.locator('.metricas .ranking').first().getByRole('button').first().click(); await p.getByText('Menor preço').waitFor(); await p.getByRole('button', { name: 'Fechar' }).click();
   await p.getByLabel('Buscar item').fill('pao'); await p.getByRole('button', { name: 'Ver preços de Pão' }).click(); await p.getByText('Evolução do preço').waitFor();
   await p.locator('svg.grafico').focus(); await p.keyboard.press('ArrowLeft'); assert.match(await p.locator('.leitura').innerText(), /R\$/); await p.getByRole('button', { name: 'Fechar' }).click();
   await p.evaluate(() => { const [x] = T.controles, d = T.gastos[0].data; T.transacoes.push({ id: 't8', controle_id: x.id, origem: 'extrato', data: d, descricao: 'Transferência recebida - BIA', valor: 60, tipo: 'ganho' }, { id: 't9', controle_id: x.id, origem: 'fatura', data: d, descricao: 'LOJA RP', valor: 59.4, tipo: 'gasto', pagador: 'Caio', instituicao: 'Nubank' });
@@ -38,14 +38,14 @@ try {
   // Dinheiro de outra pessoa: confirma, a compra muda de nome e o ganho some; dá para desfazer.
   await p.getByText('Bia transferiu').waitFor(); await p.getByRole('heading', { name: 'Possíveis repetidos' }).waitFor({ state: 'detached' }); if (pasta) await p.screenshot({ path: `${pasta}/repasse.png` });
   // A compra mostra tudo o que falta. Preenchida pela metade, não confirma; completa, grava o gasto junto com o par.
-  await p.getByText('Falta informar: o que foi, categoria, subcategoria e tipo de custo').waitFor(); const cartao = p.locator('.conferencias > li').first(); await cartao.getByLabel('O que foi').fill('Tênis'); await p.getByRole('button', { name: 'Confirmar' }).click(); await p.getByText('Falta informar: categoria e tipo de custo.').waitFor(); assert.equal(await p.evaluate(() => T.repasses.length), 0);
-  await cartao.getByLabel('Categoria', { exact: true }).selectOption('Vestuário'); await cartao.getByLabel('Subcategoria').selectOption('Calçados'); await cartao.getByLabel('Tipo de custo').selectOption('Variável'); await p.getByText('Tudo informado').waitFor();
+  await p.getByText('Falta informar: o que foi, ao menos uma tag e tipo de custo').waitFor(); const cartao = p.locator('.conferencias > li').first(); await cartao.getByLabel('O que foi').fill('Tênis'); await p.getByRole('button', { name: 'Confirmar' }).click(); await p.getByText('Falta informar: ao menos uma tag e tipo de custo.').waitFor(); assert.equal(await p.evaluate(() => T.repasses.length), 0);
+  await tags(cartao, ['Vestuário', 'Calçados', 'Presente']); await cartao.getByLabel('Tipo de custo').selectOption('Variável'); await p.getByText('Tudo informado').waitFor();
   if (pasta) for (const w of [390, 1200]) for (const t of ['claro', 'escuro']) { await p.setViewportSize({ width: w, height: 800 }); await p.evaluate((x) => TEMA.definir(x), t); await p.waitForTimeout(200); await p.screenshot({ path: `${pasta}/repasse-${t}-${w}.png`, fullPage: true }); }
   await p.getByRole('button', { name: 'Confirmar' }).click(); await p.getByText('Compras confirmadas (1)').click(); if (pasta) await p.screenshot({ path: `${pasta}/repasse-feito.png` });
   assert.deepEqual(await p.evaluate(() => R.filter((r) => r[0] === 'decidir_repasse').at(-1)[1]), { controle: 'c1', transferencia: 't8', compra: 't9', aceita: true });
-  assert.deepEqual(await p.evaluate(() => { const g = T.gastos.find((x) => x.transacao_id === 't9'); return [g.descricao, g.categoria, g.subcategoria, g.tipo_custo, g.valor_unitario]; }), ['Tênis', 'Vestuário', 'Calçados', 'Variável', 59.4]);
+  assert.deepEqual(await p.evaluate(() => { const g = T.gastos.find((x) => x.transacao_id === 't9'); return [g.descricao, g.tags, g.categoria, g.subcategoria, g.tipo_custo, g.valor_unitario]; }), ['Tênis', ['Vestuário', 'Calçados', 'Presente'], 'Vestuário', 'Calçados', 'Variável', 59.4]);
   await aba(p, 'Gastos'); await p.getByText('Bia, pela conta de Caio, Nubank').waitFor(); await aba(p, 'Ganhos'); assert.equal(await p.locator('main').getByText('Ajuda', { exact: true }).count(), 0);
-  await aba(p, 'Conferir'); await p.getByText('Compras confirmadas (1)').click(); await p.getByRole('button', { name: /Desfazer Loja RP/i }).click(); await p.getByText('Bia transferiu').waitFor(); await p.getByText('Vestuário · Calçados · custo variável').waitFor();
+  await aba(p, 'Conferir'); await p.getByText('Compras confirmadas (1)').click(); await p.getByRole('button', { name: /Desfazer Loja RP/i }).click(); await p.getByText('Bia transferiu').waitFor(); await p.getByText('Vestuário · Calçados · Presente · custo variável').waitFor();
   await p.evaluate(() => { SUG.length = 0; T.transacoes = T.transacoes.filter((x) => !['t8', 't9'].includes(x.id)); T.ganhos = T.ganhos.filter((x) => x.id !== 'h8'); T.gastos = T.gastos.filter((x) => x.transacao_id !== 't9'); });
   await aba(p, 'Importar'); await p.getByLabel('Arquivos').setInputFiles({ name: 'x.csv', mimeType: 'text/csv', buffer: Buffer.from('Data,Valor,Identificador,Descrição\n05/03/2020,-10.50,x1,Compra\n') });
   await p.locator('main').getByRole('button', { name: 'Importar' }).click(); await p.getByText('1 registros novos').waitFor();

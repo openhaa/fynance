@@ -25,6 +25,15 @@ grant usage on schema auth, public to authenticated, anon;
 \i banco/019-acordo-varias-dividas.sql
 \i banco/020-coletar-bancos.sql
 \i banco/021-convidados.sql
+-- Dados de antes das tags, para testar a conversão.
+insert into auth.users (id, email) values ('99000000-0000-0000-0000-000000000009', 'antes@x.com');
+insert into public.controles (id, nome) values ('99000000-0000-0000-0000-000000000001', 'Antes');
+insert into public.gastos (controle_id, id_externo, data, local, descricao, valor_unitario, categoria, subcategoria, etiqueta) select '99000000-0000-0000-0000-000000000001', v.i, '2020-01-01', 'X', v.d, 10, v.c, v.s, v.e from (values
+  ('t1', 'IPTU', 'Moradia', 'IPTU', null), ('t2', 'Multa por atraso', 'Juros e tarifas', 'Juros e multas', null), ('t3', 'Juros', 'Juros e tarifas', 'Juros e multas', null),
+  ('t4', 'Sabão', 'Limpeza', 'Roupas', 'Ano Novo'), ('t5', 'INSS', 'Imposto', 'INSS', 'Holerite'), ('t6', 'Pão', 'Alimentação', null, 'alimentacao')) v(i, d, c, s, e);
+insert into public.ganhos (controle_id, id_externo, data, local, descricao, valor, categoria) select '99000000-0000-0000-0000-000000000001', v.i, '2020-01-01', 'X', v.d, 10, v.c from (values
+  ('t1', '13º salário', 'Salário'), ('t2', 'Volta', 'CashBack'), ('t3', 'FGTS depositado', 'Descontos do holerite'), ('t4', 'Ajuda', 'Família')) v(i, d, c);
+\i banco/022-tags.sql
 create function pg_temp.igual(o text, a anyelement, b anyelement) returns void language plpgsql as $$
 begin if a is distinct from b then raise exception 'FALHOU %: % <> %', o, a, b; end if; raise notice 'ok %', o; end $$;
 create function pg_temp.falha(o text, q text) returns void language plpgsql as $$
@@ -350,3 +359,29 @@ select pg_temp.falha('anônimo lê negociações', $$select * from public.negoci
 select pg_temp.falha('anônimo ler', $$select * from public.gastos$$);
 select pg_temp.falha('anônimo iniciar', $$select public.iniciar()$$);
 select pg_temp.falha('anônimo lê ' || t, format('select * from public.%I', t)) from unnest(array['orcamentos', 'metas', 'bens', 'saldos', 'regras_categoria', 'recorrentes_ocultos']) t;
+
+-- Tags: conversão do que já existia.
+reset role;
+create function pg_temp.tg(i text) returns text language sql as $$ select array_to_string(tags, '|') from public.gastos where controle_id = '99000000-0000-0000-0000-000000000001' and id_externo = i $$;
+create function pg_temp.tn(i text) returns text language sql as $$ select array_to_string(tags, '|') from public.ganhos where controle_id = '99000000-0000-0000-0000-000000000001' and id_externo = i $$;
+select pg_temp.igual('IPTU é Moradia e Imposto', pg_temp.tg('t1'), 'Moradia|IPTU|Imposto');
+select pg_temp.igual('multa ganha a tag', pg_temp.tg('t2'), 'Juros e tarifas|Juros e multas|Multa por atraso|Multa');
+select pg_temp.igual('juros não vira multa', pg_temp.tg('t3'), 'Juros e tarifas|Juros e multas');
+select pg_temp.igual('roupa lavada não se mistura com vestuário', pg_temp.tg('t4'), 'Limpeza|Lavar roupa|Ano Novo');
+select pg_temp.igual('imposto não repete', pg_temp.tg('t5'), 'Imposto|INSS|Holerite');
+select pg_temp.igual('repetida sem acento sai', pg_temp.tg('t6'), 'Alimentação');
+select pg_temp.igual('ganhos convertidos', concat_ws(';', pg_temp.tn('t1'), pg_temp.tn('t2'), pg_temp.tn('t3'), pg_temp.tn('t4')), 'Salário|13º salário;Cashback;Descontos do holerite|Holerite|FGTS;Família');
+select pg_temp.igual('cópia guardada', (select count(*) from private.tags_antes), 10::bigint);
+-- Daqui em diante.
+update public.gastos set tags = array[' iptu ', 'IPTU', '', 'Casa'] where id_externo = 't1' and controle_id = '99000000-0000-0000-0000-000000000001';
+select pg_temp.igual('limpa e copia para categoria', (select concat_ws('|', categoria, subcategoria) from public.gastos where id_externo = 't1' and controle_id = '99000000-0000-0000-0000-000000000001'), 'iptu|Casa');
+update public.gastos set categoria = 'Lazer', subcategoria = 'Festa' where id_externo = 't4' and controle_id = '99000000-0000-0000-0000-000000000001';
+select pg_temp.igual('página antiga muda a categoria sem perder as outras tags', pg_temp.tg('t4'), 'Lazer|Festa|Ano Novo');
+update public.gastos set data = '2020-01-02' where id_externo = 't5' and controle_id = '99000000-0000-0000-0000-000000000001';
+select pg_temp.igual('mudar outro campo não mexe nas tags', pg_temp.tg('t5'), 'Imposto|INSS|Holerite');
+select pg_temp.falha('gasto sem tag', $$update public.gastos set tags = '{}' where id_externo = 't5' and controle_id = '99000000-0000-0000-0000-000000000001'$$);
+insert into public.gastos (controle_id, id_externo, data, local, descricao, valor_unitario, categoria, subcategoria) values ('99000000-0000-0000-0000-000000000001', 't7', '2020-01-01', 'X', 'IOF', 1, 'Viagem', 'IOF');
+select pg_temp.igual('importação antiga ganha tags', pg_temp.tg('t7'), 'Viagem|IOF|Imposto');
+select pg_temp.igual('movimentos traz as tags', (select tags from public.movimentos where controle_id = '99000000-0000-0000-0000-000000000001' and descricao = 'IOF'), array['Viagem', 'IOF', 'Imposto']);
+insert into public.regras_categoria (controle_id, texto, categoria) values ('99000000-0000-0000-0000-000000000001', 'loja x', 'IPTU');
+select pg_temp.igual('regra antiga ganha tags', (select tags from public.regras_categoria where texto = 'loja x'), array['IPTU', 'Imposto']);

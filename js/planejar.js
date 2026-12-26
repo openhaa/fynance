@@ -1,5 +1,6 @@
 // Orçamento, reserva, metas, patrimônio e fim das dívidas. Regras puras, testadas em tests/painel.test.mjs.
 import { semAcento } from './regras.js';
+import { tagsDe } from './tags.js';
 import { fimDoMes, mediana, mesesCheios, realizado, somar } from './painel.js';
 
 const ate10 = (n) => Math.ceil(n / 10) * 10;
@@ -10,16 +11,19 @@ export function sugerirOrcamento(movs, hoje) {
   return Object.fromEntries(Object.entries(r).map(([c, vs]) => [c, ate10(mediana(vs))]).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]));
 }
 export function orcamento(limites, movs, mes, hoje) {
-  const dias = Number(fimDoMes(mes).slice(8)), atual = hoje.slice(0, 7), dia = mes < atual ? dias : mes > atual ? 0 : Number(hoje.slice(8)), restam = dias - dia, gasto = {}, noAno = {}, ano = mes.slice(0, 4);
+  const dias = Number(fimDoMes(mes).slice(8)), atual = hoje.slice(0, 7), dia = mes < atual ? dias : mes > atual ? 0 : Number(hoje.slice(8)), restam = dias - dia, gasto = {}, noAno = {}, ano = mes.slice(0, 4), com = new Set(limites.map((l) => semAcento(l.categoria)));
+  // Um gasto com duas tags com limite entra nos dois limites, mas uma vez só no total.
+  let doMes = 0, doAno = 0, fora = 0;
   for (const m of movs) {
     if (m.natureza !== 'gasto' || !realizado(m, hoje) || !m.data.startsWith(ano) || m.data.slice(0, 7) > mes) continue;
-    const k = semAcento(m.categoria); noAno[k] = (noAno[k] || 0) + Number(m.valor); if (m.data.startsWith(mes)) gasto[k] = (gasto[k] || 0) + Number(m.valor);
+    const ks = tagsDe(m).map(semAcento), v = Number(m.valor), agora = m.data.startsWith(mes), dentro = ks.some((k) => com.has(k));
+    for (const k of ks) { noAno[k] = (noAno[k] || 0) + v; if (agora) gasto[k] = (gasto[k] || 0) + v; }
+    if (dentro) { doAno += v; if (agora) doMes += v; } else if (agora && !ks.includes('sem detalhe')) fora += v;
   }
   const estado = (g, l) => (g > l ? 'passou' : g >= l * 0.85 ? 'perto' : 'dentro'), meses = Number(mes.slice(5));
   const linha = (nome, limite, g, a) => ({ nome, limite, gasto: g, parte: g / limite, estado: estado(g, limite), falta: Math.round((limite - g) * 100) / 100, porDia: restam > 0 && g < limite ? (limite - g) / restam : 0, ano: { gasto: a, limite: limite * meses } });
   const linhas = limites.map((l) => linha(l.categoria, Number(l.valor), somar([gasto[semAcento(l.categoria)] || 0]), somar([noAno[semAcento(l.categoria)] || 0]))).sort((a, b) => b.parte - a.parte);
-  const com = new Set(limites.map((l) => semAcento(l.categoria))), fora = somar(Object.entries(gasto).filter(([c]) => !com.has(c) && c !== 'sem detalhe').map(([, v]) => v));
-  return { linhas, total: linhas.length ? linha('Total', somar(linhas.map((l) => l.limite)), somar(linhas.map((l) => l.gasto)), somar(linhas.map((l) => l.ano.gasto))) : null, passoMes: dia / dias, restam, fora, semDetalhe: somar([gasto['sem detalhe'] || 0]) };
+  return { linhas, total: linhas.length ? linha('Total', somar(linhas.map((l) => l.limite)), somar([doMes]), somar([doAno])) : null, passoMes: dia / dias, restam, fora: somar([fora]), semDetalhe: somar([gasto['sem detalhe'] || 0]) };
 }
 
 // Meses até quitar, com juros compostos por mês. Nulo quando a parcela não cobre os juros.

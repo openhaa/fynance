@@ -2,16 +2,16 @@
 import * as db from './dados.js';
 import { h, botaoIcone } from './ui.js';
 import { semAcento, numero, reais, dataBR } from './regras.js';
-import { categoriasGanhos, subcategorias } from './categorias.js';
-import { campoCategoria, campoLista } from './campo-categoria.js';
+import { campoTags } from './campo-tags.js';
+import { camposTags, tagsDe } from './tags.js';
 import { classificacaoDoLocal, faltando, jaAnotados, repartirPagamento } from './regras-categoria.js';
 import { lugar } from './painel.js';
 
-// Itens que costumam vir no mesmo pagamento. IPTU fica em Moradia, junto do custo da casa; a multa fica à parte.
+// Itens que costumam vir no mesmo pagamento. O IPTU é Moradia e também Imposto.
 const PRONTOS = [
-  ['Separar multa', { descricao: 'Multa por atraso', categoria: 'Juros e tarifas', subcategoria: 'Multa por atraso', tipo: 'Variável' }],
-  ['Separar IPTU', { descricao: 'IPTU', categoria: 'Moradia', subcategoria: 'IPTU', tipo: 'Fixo' }],
-  ['Separar outro item', { descricao: '', categoria: '', subcategoria: '', tipo: '' }],
+  ['Separar multa', { descricao: 'Multa por atraso', tags: ['Juros e tarifas', 'Multa por atraso', 'Multa'], tipo: 'Variável' }],
+  ['Separar IPTU', { descricao: 'IPTU', tags: ['Moradia', 'IPTU', 'Imposto'], tipo: 'Fixo' }],
+  ['Separar outro item', { descricao: '', tags: [], tipo: '' }],
 ];
 const TIPOS = [['', 'Escolha'], ['Variável', 'Variável'], ['Fixo', 'Fixo']];
 const br = (n) => n.toFixed(2).replace('.', ',');
@@ -22,39 +22,37 @@ export const retirar = (movs) => db.alterarVarios('transacoes', movs.map((m) => 
 export const voltar = (id) => db.alterar('transacoes', id, { motivo: null });
 
 export const frase = (faltas) => (faltas.length ? `Falta informar: ${faltas.join(', ').replace(/, ([^,]*)$/, ' e $1')}` : 'Tudo informado');
-const temSub = (E, categoria) => subcategorias(categoria, E.gastos).length > 0;
-export const faltas = (E, v, ganho = false) => faltando(v, !v.categoria || temSub(E, v.categoria), ganho);
 
 // O que foi digitado continua aqui quando a tela é redesenhada por outra confirmação.
 const rascunhos = new Map();
 
 export function ficha(E, mov, chave = mov.id) {
   const ganho = mov.natureza === 'ganho', lancados = ganho ? E.ganhos : E.gastos, doTipo = (g) => (ganho ? g.tipo_ganho : g.tipo_custo), nomeTipo = ganho ? 'Tipo de ganho' : 'Tipo de custo';
-  const v = rascunhos.get(chave) || { local: lugar(mov, ganho ? {} : E.nomes), descricao: '', categoria: mov.regra ? mov.categoria : '', subcategoria: '', tipo: '', valor: '', itens: [] };
+  const v = rascunhos.get(chave) || { local: lugar(mov, ganho ? {} : E.nomes), descricao: '', tags: mov.regra ? tagsDe(mov) : [], tipo: '', valor: '', itens: [] };
   const estado = h('p', { class: 'falta', role: 'status' });
-  const mudou = () => { rascunhos.set(chave, v); const f = faltas(E, v, ganho); estado.textContent = frase(f); estado.classList.toggle('completo', !f.length); divisao?.pintar(); };
+  const mudou = () => { rascunhos.set(chave, v); const f = faltando(v, ganho); estado.textContent = frase(f); estado.classList.toggle('completo', !f.length); divisao?.pintar(); };
   let divisao = null;
   const texto = (rotulo, nome, extra) => h('label', {}, rotulo, h('input', { value: v[nome], maxlength: 200, ...extra, oninput: (ev) => { v[nome] = ev.target.value; mudou(); } }));
-  const cat = ganho ? campoSo(categoriasGanhos(E.ganhos), v.categoria, (c) => { v.categoria = c; mudou(); }) : campoCategoria(E.gastos, v.categoria, v.subcategoria, (c, s) => { v.categoria = c; v.subcategoria = s; mudou(); });
+  const cat = campoTags(lancados, v.tags, (t) => { v.tags = t; mudou(); }, { ganho });
   const tipo = h('select', { onchange: () => { v.tipo = tipo.value; mudou(); } }, TIPOS.map(([x, t]) => h('option', { value: x }, t))); tipo.value = v.tipo;
-  const usar = (g) => { Object.assign(v, { categoria: g.categoria, subcategoria: g.subcategoria || '', tipo: doTipo(g) }); cat.definir(v.categoria, v.subcategoria); tipo.value = v.tipo; mudou(); };
+  const usar = (g) => { Object.assign(v, { tags: tagsDe(g), tipo: doTipo(g) }); cat.definir(v.tags); tipo.value = v.tipo; mudou(); };
   // Item já comprado traz a última classificação, como em Lançar gasto.
-  const item = texto('O que foi', 'descricao', { list: ganho ? 'd-ganho-conferir' : 'd-item-conferir', placeholder: ganho ? 'Ex.: Ajuda nas contas' : 'Ex.: Corte de cabelo', onchange: () => { const g = !v.categoria && v.descricao.trim() && lancados.find((x) => semAcento(x.descricao) === semAcento(v.descricao.trim())); if (g) usar(g); } });
+  const item = texto('O que foi', 'descricao', { list: ganho ? 'd-ganho-conferir' : 'd-item-conferir', placeholder: ganho ? 'Ex.: Ajuda nas contas' : 'Ex.: Corte de cabelo', onchange: () => { const g = !v.tags.length && v.descricao.trim() && lancados.find((x) => semAcento(x.descricao) === semAcento(v.descricao.trim())); if (g) usar(g); } });
   const feitos = new Set(); // se um passo seguinte falhar e a pessoa repetir, o que já foi gravado não entra de novo
   const antes = classificacaoDoLocal(v.local, lancados);
   if (!ganho) divisao = campoDivisao(E, v, [mov], () => mudou(), antes);
-  mudou(); if (!v.itens.length && !v.descricao && !v.tipo && !v.subcategoria) rascunhos.delete(chave);
+  mudou(); if (!v.itens.length && !v.descricao && !v.tipo && (!v.tags.length || mov.regra)) rascunhos.delete(chave);
   return {
-    el: h('div', { class: 'ficha' }, estado, h('div', { class: 'campos-ficha' }, texto(ganho ? 'De quem veio' : 'Local', 'local'), item, cat.campos, h('label', {}, nomeTipo, tipo)),
-      antes && h('button', { type: 'button', class: 'link', onclick: () => usar(antes) }, `Usar ${[antes.categoria, antes.subcategoria].filter(Boolean).join(', ')}, ${ganho ? 'ganho' : 'custo'} ${doTipo(antes).toLowerCase()}, como da última vez`),
+    el: h('div', { class: 'ficha' }, estado, h('div', { class: 'campos-ficha' }, texto(ganho ? 'De quem veio' : 'Local', 'local'), item, h('label', {}, nomeTipo, tipo)), cat.el,
+      antes && h('button', { type: 'button', class: 'link', onclick: () => usar(antes) }, `Usar ${tagsDe(antes).join(', ')}, ${ganho ? 'ganho' : 'custo'} ${doTipo(antes).toLowerCase()}, como da última vez`),
       divisao?.el),
     // Os lançamentos escolhidos, para mostrar como cada valor se divide.
     para: (movs) => divisao?.para(movs),
     // Só o local, que já vem sugerido, não conta como preenchido.
-    vazia: () => !v.itens.length && !v.descricao.trim() && !v.tipo && (!v.categoria || Boolean(mov.regra)),
+    vazia: () => !v.itens.length && !v.descricao.trim() && !v.tipo && (!v.tags.length || Boolean(mov.regra)),
     async salvar(movs) {
-      const precisa = faltas(E, v, ganho).filter((f) => f !== 'subcategoria'); if (precisa.length) throw new Error(`${frase(precisa)}.`);
-      const dados = { local: v.local.trim(), descricao: v.descricao.trim(), categoria: v.categoria.trim(), ...(ganho ? { tipo_ganho: v.tipo } : { subcategoria: v.subcategoria.trim() || null, tipo_custo: v.tipo }) };
+      const precisa = faltando(v, ganho); if (precisa.length) throw new Error(`${frase(precisa)}.`);
+      const dados = { local: v.local.trim(), descricao: v.descricao.trim(), ...camposTags(v.tags, ganho), ...(ganho ? { tipo_ganho: v.tipo } : { tipo_custo: v.tipo }) };
       const plano = v.itens.length ? divisao.plano(movs, dados) : movs.map((m) => ({ mov: m, itens: [{ valor: m.valor, dados }] }));
       await detalhar(E, plano.filter((x) => !feitos.has(x.mov.id)), feitos, ganho ? 'ganhos' : 'gastos');
       rascunhos.delete(chave);
@@ -62,12 +60,6 @@ export function ficha(E, mov, chave = mov.id) {
     },
     dados: v,
   };
-}
-
-// Uma lista só, para o ganho, que não tem subcategoria.
-function campoSo(ops, valor, mudou) {
-  const c = campoLista('Categoria', 'categoria', true, () => mudou(c.valor())); c.pintar(ops, valor);
-  return { campos: [c.casa], definir: (x) => c.pintar(ops, x) };
 }
 
 // Separa um pagamento em itens (aluguel, IPTU, multa). Com vários pagamentos, cada um usa só os itens que fecham o seu valor.
@@ -95,10 +87,10 @@ function campoDivisao(E, v, movs, mudou, antes) {
   };
   const parte = (i, k) => {
     const c = (rotulo, nome, extra) => h('label', {}, rotulo, h('input', { value: i[nome], maxlength: 200, ...extra, oninput: (ev) => { i[nome] = ev.target.value; mudou(); } }));
-    const cat = campoCategoria(E.gastos, i.categoria, i.subcategoria, (a, b) => { i.categoria = a; i.subcategoria = b; mudou(); });
+    const cat = campoTags(E.gastos, i.tags, (t) => { i.tags = t; mudou(); });
     const tipo = h('select', { onchange: () => { i.tipo = tipo.value; mudou(); } }, TIPOS.map(([x, t]) => h('option', { value: x }, t))); tipo.value = i.tipo;
     return h('fieldset', { class: 'parte' }, h('legend', {}, `Item ${k + 2}`, botaoIcone('fechar', `Tirar o item ${k + 2}`, () => { v.itens.splice(k, 1); montar(); mudou(); })),
-      h('div', { class: 'campos-ficha' }, c('O que foi', 'descricao', { list: 'd-item-conferir' }), c('Valor (R$)', 'valor', { inputmode: 'decimal' }), cat.campos, h('label', {}, 'Tipo de custo', tipo)));
+      h('div', { class: 'campos-ficha' }, c('O que foi', 'descricao', { list: 'd-item-conferir' }), c('Valor (R$)', 'valor', { inputmode: 'decimal' }), h('label', {}, 'Tipo de custo', tipo)), cat.el);
   };
   const montar = () => {
     if (!v.itens.length) { v.valor = ''; v.mexeu = false; }
@@ -109,12 +101,12 @@ function campoDivisao(E, v, movs, mudou, antes) {
   return {
     el, pintar, para: (ms) => { movs = ms; pintar(); },
     plano(ms, dados) {
-      v.itens.forEach((i, k) => { const f = [...(n(i.valor) > 0 ? [] : ['valor']), ...faltas(E, { ...i, local: v.local }).filter((x) => x !== 'subcategoria')]; if (f.length) throw new Error(`Item ${k + 2}. ${frase(f)}.`); });
+      v.itens.forEach((i, k) => { const f = [...(n(i.valor) > 0 ? [] : ['valor']), ...faltando({ ...i, local: v.local })]; if (f.length) throw new Error(`Item ${k + 2}. ${frase(f)}.`); });
       if (!(n(v.valor) > 0)) throw new Error('Informe o valor do item principal.');
       const usos = ms.map((mov) => ({ mov, usa: dividir(mov) })).filter((x) => x.usa); if (!usos.length) throw new Error('Os itens não fecham com o valor do pagamento.');
       const sobrou = v.itens.findIndex((_, k) => !usos.some((x) => x.usa.includes(k))); if (sobrou >= 0) throw new Error(`O item ${sobrou + 2} não entra em nenhum pagamento. Confira o valor.`);
       const ja = anotados(usos.map((x) => x.mov));
-      return usos.map(({ mov, usa }) => ({ mov, itens: [{ valor: n(v.valor), dados, anotado: ja.get(mov.id) }, ...usa.map((k) => { const i = v.itens[k]; return { valor: n(i.valor), dados: { local: dados.local, descricao: i.descricao.trim(), categoria: i.categoria.trim(), subcategoria: i.subcategoria.trim() || null, tipo_custo: i.tipo } }; })] }));
+      return usos.map(({ mov, usa }) => ({ mov, itens: [{ valor: n(v.valor), dados, anotado: ja.get(mov.id) }, ...usa.map((k) => { const i = v.itens[k]; return { valor: n(i.valor), dados: { local: dados.local, descricao: i.descricao.trim(), ...camposTags(i.tags), tipo_custo: i.tipo } }; })] }));
     },
   };
 }

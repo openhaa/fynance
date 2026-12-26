@@ -52,3 +52,10 @@ export const aba = async (pg, n) => {
   if (await direto.count()) return direto.click();
   await nav.getByRole('button', { name: 'Mais' }).click(); await pg.locator('.mais-opcoes').getByRole('button', { name: n }).click();
 };
+// Campo de tags: digita cada uma e aperta Enter. As que já estão lá saem antes com "limpar".
+export async function tags(raiz, nomes, limpar = false) {
+  const campo = raiz.getByLabel('Tags', { exact: true });
+  if (limpar) for (const b = raiz.getByRole('button', { name: /^Tirar a tag / }); await b.count();) await b.first().click();
+  for (const n of nomes) { await campo.fill(n); await campo.press('Enter'); }
+}
+export const tagsNa = (raiz) => raiz.locator('.campo-tags .chips li').evaluateAll((ls) => ls.map((l) => l.firstElementChild.textContent));

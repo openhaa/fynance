@@ -109,8 +109,8 @@ export function lerNubank(texto, titular) {
 }
 
 const CAMPOS = {
-  gastos: ['data', 'local', 'descricao', 'quantidade', 'medida', 'valor_unitario', 'desconto_total', 'tipo_custo', 'categoria', 'subcategoria', 'fonte', 'id_externo'],
-  ganhos: ['data', 'local', 'descricao', 'categoria', 'tipo_ganho', 'valor', 'fonte', 'id_externo'],
+  gastos: ['data', 'local', 'descricao', 'quantidade', 'medida', 'valor_unitario', 'desconto_total', 'tipo_custo', 'categoria', 'subcategoria', 'tags', 'fonte', 'id_externo'],
+  ganhos: ['data', 'local', 'descricao', 'categoria', 'tags', 'tipo_ganho', 'valor', 'fonte', 'id_externo'],
   transacoes: ['origem', 'id_externo', 'data', 'descricao', 'valor', 'tipo', 'motivo', 'categoria'],
 };
 export function lerPacote(texto) {

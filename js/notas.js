@@ -2,6 +2,7 @@
 import { reais, dataBR, hojeISO, semAcento, contasAPagar, diasAte } from './regras.js';
 import { caminhos } from './categorias.js';
 import { cnpjValido } from './empresas.js';
+import { camposTags, comLigadas, tagsDe } from './tags.js';
 import { lerBoleto, lerPix } from './pagamento.js';
 
 export const centavos = (n) => Math.round((Number(n) + Number.EPSILON) * 100 + 1e-7) / 100;
@@ -45,7 +46,7 @@ export function semNome(doc, sabe, gastos) {
 }
 export function darNomes(doc, pedidos, itens) {
   const por = new Map((itens || []).filter((i) => pedidos[i.n]).map((i) => [semAcento(pedidos[i.n].texto), i]));
-  return { ...doc, itens: doc.itens.map((i) => { const s = por.get(semAcento(i.texto)); return s ? { ...i, nome: s.nome, categoria: s.categoria, subcategoria: s.subcategoria } : i; }) };
+  return { ...doc, itens: doc.itens.map((i) => { const s = por.get(semAcento(i.texto)); return s ? { ...i, nome: s.nome, tags: comLigadas([s.categoria, s.subcategoria]) } : i; }) };
 }
 
 // O que as notas já salvas ensinam: o nome que a pessoa deu a cada texto e a cada loja (o CNPJ está na chave).
@@ -85,7 +86,7 @@ export function vocabulario(gastos) {
 
 export function classificarItem(item, sabe) {
   const a = sabe.itens.get(semAcento(item.nome));
-  return a ? { ...item, categoria: a.categoria, subcategoria: a.subcategoria || '', tipo_custo: a.tipo_custo } : item;
+  return a ? { ...item, tags: tagsDe(a), tipo_custo: a.tipo_custo } : item;
 }
 
 function lerItem(i, sabe) {
@@ -95,7 +96,7 @@ function lerItem(i, sabe) {
   if (i.valor != null && !perto(centavos(quantidade * unitario), i.valor, 0.001)) unitario = Number((i.valor / quantidade).toFixed(6));
   unitario = Math.max(0, unitario);
   return classificarItem({ texto: String(i.texto || '').replace(/\s+/g, ' ').trim(), nome: sabe.textos.get(semAcento(i.texto || '').replace(/\s+/g, ' ').trim()) || i.nome || i.texto || 'Item', quantidade, medida: i.medida || 'UN', valor_unitario: unitario,
-    desconto: Math.min(Math.max(0, i.desconto || 0), centavos(quantidade * unitario)), categoria: i.categoria || '', subcategoria: i.subcategoria || '', tipo_custo: 'Variável', falta: i.valor == null && i.valor_unitario == null }, sabe);
+    desconto: Math.min(Math.max(0, i.desconto || 0), centavos(quantidade * unitario)), tags: tagsDe(i), tipo_custo: 'Variável', falta: i.valor == null && i.valor_unitario == null }, sabe);
 }
 
 // Reparte o desconto do total entre os itens, sem perder centavos.
@@ -164,7 +165,7 @@ export function marcarRepetidas(notas, gastos, podeQuitar = true) {
 
 // O texto impresso fica no identificador: é ele que ensina o nome na próxima nota.
 export const linhas = (nota, controle) => nota.itens.map((i, n) => ({ controle_id: controle, fonte: 'nota', id_externo: `${nota.chave}|${n + 1}|${i.texto.slice(0, 160)}`, data: nota.data, local: nota.local.trim(), descricao: i.nome.trim(),
-  quantidade: i.quantidade, medida: i.medida.trim() || 'UN', valor_unitario: i.valor_unitario, desconto_total: i.desconto, tipo_custo: i.tipo_custo, categoria: i.categoria.trim(), subcategoria: i.subcategoria.trim() || null, pagamento: nota.pagamento || null, pagador: (!nota.a_pagar && nota.pagador) || null, instituicao: (!nota.a_pagar && nota.instituicao) || null, parcelas: nota.a_pagar ? 1 : nota.parcelas, a_pagar: nota.a_pagar, vencimento: nota.a_pagar ? nota.data : nota.vencimento, codigo_barras: (nota.a_pagar && nota.boleto) || null, pix: (nota.a_pagar && nota.pix) || null }));
+  quantidade: i.quantidade, medida: i.medida.trim() || 'UN', valor_unitario: i.valor_unitario, desconto_total: i.desconto, tipo_custo: i.tipo_custo, ...camposTags(i.tags), pagamento: nota.pagamento || null, pagador: (!nota.a_pagar && nota.pagador) || null, instituicao: (!nota.a_pagar && nota.instituicao) || null, parcelas: nota.a_pagar ? 1 : nota.parcelas, a_pagar: nota.a_pagar, vencimento: nota.a_pagar ? nota.data : nota.vencimento, codigo_barras: (nota.a_pagar && nota.boleto) || null, pix: (nota.a_pagar && nota.pix) || null }));
 // O QR Code achado na foto é da conta de mesmo valor. Sem valor no código, só quando há uma conta só.
 export function comPix(notas, codigo) {
   const pix = lerPix(codigo), contas = notas.filter((n) => n.a_pagar && !n.pix); if (!pix) return;
@@ -181,7 +182,7 @@ export function conferir(nota) {
   for (const i of nota.itens) {
     const nome = i.nome.trim() || i.texto || 'sem nome';
     if (!i.nome.trim()) return `Preencha o nome do item ${nome}.`;
-    if (!i.categoria.trim()) return `Escolha a categoria de ${nome}.`;
+    if (!i.tags.length) return `Escolha ao menos uma tag para ${nome}.`;
     if (!(i.quantidade > 0)) return `Confira a quantidade de ${nome}.`;
     if (!(i.valor_unitario >= 0) || i.falta) return `Preencha o valor de ${nome}.`;
     if (!(i.desconto >= 0) || i.desconto > centavos(i.quantidade * i.valor_unitario)) return `Confira o desconto de ${nome}.`;

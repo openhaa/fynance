@@ -1,6 +1,5 @@
-// Categoria e subcategoria: a segunda lista mostra só o que faz sentido para a primeira.
+// Lista de escolha que também aceita um nome novo.
 import { h } from './ui.js';
-import { categorias, subcategorias } from './categorias.js';
 
 export function campoLista(rotulo, nome, obrigatorio, mudou, vazio = 'Nenhuma') {
   const casa = h('label', {}, rotulo); let el, valor = '';
@@ -15,13 +14,4 @@ export function campoLista(rotulo, nome, obrigatorio, mudou, vazio = 'Nenhuma') 
     el.value = valor;
   };
   return { casa, pintar, valor: () => valor };
-}
-
-export function campoCategoria(gastos, categoria, subcategoria, aoMudar = () => {}) {
-  const cats = categorias(gastos), avisar = () => aoMudar(cat.valor(), sub.valor());
-  const cat = campoLista('Categoria', 'categoria', true, () => { sub.pintar(subcategorias(cat.valor(), gastos), ''); avisar(); });
-  const sub = campoLista('Subcategoria', 'subcategoria', false, avisar);
-  const definir = (c, s) => { cat.pintar(cats, c); sub.pintar(subcategorias(c, gastos), s); };
-  definir(categoria, subcategoria);
-  return { campos: [cat.casa, sub.casa], definir };
 }

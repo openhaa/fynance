@@ -1,5 +1,6 @@
 // Métricas puras sobre os itens detalhados, testadas em tests/metricas.test.mjs.
 import { semAcento } from './regras.js';
+import { tagsDe, temTag } from './tags.js';
 
 const iso = (d) => d.toISOString().slice(0, 10);
 const dia = (s) => new Date(`${s}T00:00:00Z`);
@@ -20,7 +21,7 @@ export function vizinho(tipo, ref, passo) {
 
 export const chaveItem = (g) => `${semAcento(g.descricao).trim().replace(/\s+/g, ' ')}|${semAcento(g.medida || 'UN')}`;
 const CONTAS = new Set(['juros', 'imposto', 'emprestimo', 'consorcio', 'servicos', 'juros e tarifas', 'emprestimo e consorcio', 'moradia', 'comunicacao', 'assinaturas', 'doacoes', 'investimento']);
-export const ehConta = (g) => g.tipo_custo === 'Fixo' || CONTAS.has(semAcento(g.categoria)) || /^(pagamento|aluguel)\b/.test(semAcento(g.descricao));
+export const ehConta = (g) => g.tipo_custo === 'Fixo' || tagsDe(g).some((t) => CONTAS.has(semAcento(t))) || /^(pagamento|aluguel)\b/.test(semAcento(g.descricao));
 
 // Uma linha por compra. Parcelas seguidas do mesmo item e local viram uma compra só, com o preço cheio.
 export function compras(gastos) {
@@ -87,14 +88,14 @@ export function metricas(todas, movs, { ini, fim, hoje, contas = false, nomes = 
 
 // Multas por atraso, IPTU e multas de trânsito no período. O que ainda não foi pago aparece à parte.
 const ASSUNTOS = [
-  ['Multas por atraso', (g, c, s, d) => s === 'multa por atraso' || (c === 'juros e tarifas' && /^multa\b/.test(d))],
-  ['IPTU', (g, c, s, d) => s === 'iptu' || (['moradia', 'imposto'].includes(c) && /\biptu\b/.test(d))],
-  ['Multas de trânsito', (g, c, s) => c === 'transporte' && s === 'multa'],
+  ['Multas por atraso', (g, d) => temTag(g, 'Multa por atraso') || (temTag(g, 'Juros e tarifas') && /^multa\b/.test(d))],
+  ['IPTU', (g, d) => temTag(g, 'IPTU') || ((temTag(g, 'Moradia') || temTag(g, 'Imposto')) && /\biptu\b/.test(d))],
+  ['Multas de trânsito', (g) => temTag(g, 'Transporte') && temTag(g, 'Multa')],
 ];
 export function multasEImpostos(gastos, ini, fim, hoje) {
   const soma = (l) => Math.round(l.reduce((s, g) => s + Number(g.valor_total), 0) * 100) / 100;
   return ASSUNTOS.map(([nome, eh]) => {
-    const itens = gastos.filter((g) => g.data >= ini && g.data <= fim && Number(g.valor_total) > 0 && eh(g, semAcento(g.categoria || ''), semAcento(g.subcategoria || ''), semAcento(g.descricao || ''))).sort((a, b) => b.data.localeCompare(a.data));
+    const itens = gastos.filter((g) => g.data >= ini && g.data <= fim && Number(g.valor_total) > 0 && eh(g, semAcento(g.descricao || ''))).sort((a, b) => b.data.localeCompare(a.data));
     const pagos = itens.filter((g) => !g.a_pagar && g.data <= hoje);
     return { nome, pagos, total: soma(pagos), aPagar: soma(itens.filter((g) => g.a_pagar)) };
   });
