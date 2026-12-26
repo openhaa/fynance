@@ -1,6 +1,7 @@
 // Contas do Painel, sem tela. Testadas em tests/painel.test.mjs.
 import { semAcento } from './regras.js';
 import { ehConta, nomeLocal } from './metricas.js';
+import { porTag, tagsDe } from './tags.js';
 
 const iso = (d) => d.toISOString().slice(0, 10);
 const somaDias = (s, n) => { const d = new Date(`${s}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return iso(d); };
@@ -72,6 +73,8 @@ export function painel(movs, j, hoje, nomes = {}) {
   // Só compara quando os lançamentos já existiam no começo do período anterior.
   const primeira = movs.reduce((d, m) => (m.data < d ? m.data : d), '9999'), temAntes = antes.length > 0 && primeira <= somaDias(j.antesDe, 7), catsAntes = agrupar(antes.filter((m) => m.natureza === 'gasto'), (m) => m.categoria);
   const categorias = ordenar(agrupar(gastos, (m) => m.categoria)).map((c) => ({ ...c, antes: temAntes ? centavos(catsAntes.get(semAcento(c.nome))?.total || 0) : null }));
+  // Todas as tags: o mesmo gasto entra em cada uma das suas, e a soma passa do total.
+  const somaAntes = temAntes ? new Map(porTag(antes.filter((m) => m.natureza === 'gasto')).map((t) => [semAcento(t.nome), t.total])) : null, tags = porTag(gastos).map((t) => ({ ...t, antes: somaAntes ? somaAntes.get(semAcento(t.nome)) || 0 : null }));
   // Dia a dia é o que muda com a escolha da pessoa. Contas são aluguel, luz, juros e parecidos.
   const tipos = { contas: 0, dia: 0, sem: 0 };
   for (const m of gastos) tipos[m.categoria === 'Sem detalhe' ? 'sem' : ehConta(m) ? 'contas' : 'dia'] += Number(m.valor);
@@ -80,7 +83,7 @@ export function painel(movs, j, hoje, nomes = {}) {
   if (gastos.length) for (let d = j.de; d <= j.ate; d = somaDias(d, 1)) dias[(new Date(`${d}T00:00:00Z`).getUTCDay() + 6) % 7]++;
   return {
     ...t, sobra: centavos(t.ganhos - t.gastos), antes: temAntes ? { ...a, sobra: centavos(a.ganhos - a.gastos) } : null, porDia: centavos(t.gastos / (diasEntre(j.de, j.ate) + 1)),
-    fluxo: fluxo(ls, j.de, j.ate), categorias, tipos: { contas: centavos(tipos.contas), dia: centavos(tipos.dia), sem: centavos(tipos.sem) },
+    fluxo: fluxo(ls, j.de, j.ate), categorias, tags, tipos: { contas: centavos(tipos.contas), dia: centavos(tipos.dia), sem: centavos(tipos.sem) },
     semana: semana.map((v, i) => (dias[i] ? centavos(v / dias[i]) : 0)),
     lugares: ordenar(agrupar(gastos, (m) => lugar(m, nomes))), fontes: ordenar(agrupar(ls.filter((m) => m.natureza === 'ganho'), (m) => (m.detalhado && m.categoria ? m.categoria : lugar(m)))),
     pagadores: ordenar(agrupar(gastos, (m) => m.dinheiro_de || m.pagador || 'Não informado')), quantos: ls.length,
@@ -88,12 +91,12 @@ export function painel(movs, j, hoje, nomes = {}) {
   };
 }
 
-// Categorias nas linhas e meses nas colunas, até doze meses.
-export function calorMeses(movs, ate, n, hoje, quantas = 8) {
+// Tags nas linhas e meses nas colunas, até doze meses. Só a principal ou, com "todas", cada tag do lançamento.
+export function calorMeses(movs, ate, n, hoje, quantas = 8, todas = false) {
   const fim = ate.slice(0, 7), meses = Array.from({ length: n }, (_, i) => mesMais(fim, i - n + 1)), pos = new Map(meses.map((m, i) => [m, i])), r = new Map();
   for (const m of movs) {
     const i = pos.get(m.data.slice(0, 7)); if (i == null || m.natureza !== 'gasto' || !realizado(m, hoje)) continue;
-    if (!r.has(m.categoria)) r.set(m.categoria, Array(n).fill(0)); r.get(m.categoria)[i] += Number(m.valor);
+    for (const t of todas ? tagsDe(m) : [m.categoria]) { if (!r.has(t)) r.set(t, Array(n).fill(0)); r.get(t)[i] += Number(m.valor); }
   }
   const linhas = [...r].map(([nome, vs]) => ({ nome, valores: vs.map(centavos), total: somar(vs) })).filter((l) => l.total > 0).sort((a, b) => b.total - a.total).slice(0, quantas);
   return { meses, linhas, maior: Math.max(0, ...linhas.flatMap((l) => l.valores)) };

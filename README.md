@@ -39,14 +39,17 @@ O vencimento continua guardado depois do pagamento. O Resumo soma o que está em
 
 A conta a pagar guarda a linha digitável e o Pix copia e cola (`banco/011-codigos-de-pagamento.sql`, `js/pagamento.js`). Os dígitos são conferidos antes de gravar, o QR Code é lido no próprio aparelho (`js/ler-qr.js`), e o site só mostra e copia os códigos: o pagamento é feito no aplicativo do banco. Bibliotecas em `vendor/`: jsQR (Apache 2.0), zxing-wasm (MIT, para a câmera) e qrcode-generator (MIT).
 
+## Tags
+Cada gasto ou ganho tem quantas tags forem precisas (`banco/022-tags.sql`, `js/tags.js`, `js/campo-tags.js`). A primeira é a principal: os gráficos por tag principal somam o total exato, e os que contam todas as tags repetem o lançamento em cada uma. Algumas trazem outra junto: IPTU, INSS e IOF também são Imposto. Em **Métricas**, o quadro "Por tag" soma tudo que tem as tags escolhidas. O banco mantém `categoria` e `subcategoria` como cópia das duas primeiras tags e cria as tags de quem ainda manda só esses campos.
+
 ## Coleta dos bancos
 Uma vez por dia, na primeira abertura do site, o Fynance traz saldo e lançamentos dos bancos ligados pelo [Pluggy](https://pluggy.ai) (Open Finance, só leitura). A Edge Function `supabase/functions/coletar-bancos` guarda as chaves nos segredos `PLUGGY_CLIENT_ID` e `PLUGGY_CLIENT_SECRET`; o navegador classifica (`js/bancos.js`) e grava com a permissão da pessoa (`banco/020-coletar-bancos.sql`).
 Cada ligação é criada no banco de dados, com a data a partir da qual a coleta vale: antes dela, valem os arquivos já importados. Se um arquivo do mesmo período for importado depois, o que a coleta já trouxe não entra de novo.
 
 ## Dívidas
-**Painel** (`js/tela-painel.js`) mostra ganhos, gastos, ritmo do mês, categorias, lugares e fontes de renda no período escolhido. As contas ficam em `js/painel.js` e os gráficos, em SVG e com tabela, em `js/graficos.js`. **Orçamento**, **Recorrentes** e **Plano** (próximos passos, metas e patrimônio) usam `banco/018-planejar.sql`, `js/planejar.js` e `js/recorrentes.js`. As ideias vieram do [Broke](https://github.com/nextwork-projects/broke) (MIT), reescritas para o Brasil.
+**Painel** (`js/tela-painel.js`) mostra ganhos, gastos, ritmo do mês, tags, lugares e fontes de renda no período escolhido. As contas ficam em `js/painel.js` e os gráficos, em SVG e com tabela, em `js/graficos.js`. **Orçamento**, **Recorrentes** e **Plano** (próximos passos, metas e patrimônio) usam `banco/018-planejar.sql`, `js/planejar.js` e `js/recorrentes.js`. As ideias vieram do [Broke](https://github.com/nextwork-projects/broke) (MIT), reescritas para o Brasil.
 
-Em **Conferir**, cada lançamento que só existe na fatura ou no extrato mostra tudo o que falta (o que foi, categoria, subcategoria e tipo de custo). Completar grava um gasto detalhado já ligado à cobrança (`js/completar.js`). Os ganhos do extrato seguem o mesmo caminho, sem subcategoria nem regra. Um pagamento pode ser separado em itens (aluguel, IPTU, multa); com vários pagamentos do mesmo lugar, cada um usa só os itens que fecham o seu valor, e o item principal que já estava anotado é ligado em vez de criado. **Métricas** soma à parte multas por atraso, IPTU e multas de trânsito. "Não sei o que é" tira o lançamento da conferência, guarda a dúvida em `transacoes.motivo` e mantém o valor na soma. A categoria também pode ser dada ao lugar inteiro: cada escolha vira uma regra (`js/regras-categoria.js`), aplicada na leitura, sem mudar o que veio do banco. **Importar** aceita OFX e CSV de qualquer banco (`js/extratos.js`).
+Em **Conferir**, cada lançamento que só existe na fatura ou no extrato mostra tudo o que falta (o que foi, tags e tipo de custo). Completar grava um gasto detalhado já ligado à cobrança (`js/completar.js`). Os ganhos do extrato seguem o mesmo caminho, sem regra. Um pagamento pode ser separado em itens (aluguel, IPTU, multa); com vários pagamentos do mesmo lugar, cada um usa só os itens que fecham o seu valor, e o item principal que já estava anotado é ligado em vez de criado. **Métricas** soma à parte multas por atraso, IPTU e multas de trânsito. "Não sei o que é" tira o lançamento da conferência, guarda a dúvida em `transacoes.motivo` e mantém o valor na soma. As tags também podem ser dadas ao lugar inteiro: cada escolha vira uma regra (`js/regras-categoria.js`), aplicada na leitura, sem mudar o que veio do banco. **Importar** aceita OFX e CSV de qualquer banco (`js/extratos.js`).
 
 O botão Perguntar à IA envia só somas para a Edge Function `perguntar` (`supabase/functions/perguntar`), que usa o mesmo segredo `ANTHROPIC_API_KEY` da leitura de notas.
 
@@ -58,7 +61,7 @@ Cores e logo seguem a identidade visual do Fynance; os tons ficam no começo de 
 A revisão usou como guia [impeccable](https://github.com/pbakaus/impeccable), [unslop](https://github.com/heydamir/unslop) (Damir Sokolovsky, CC BY 4.0), [hallmark](https://github.com/Nutlope/hallmark) e [ui-ux-pro-max](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill). Fonte Figtree (OFL) e ícones Lucide (ISC), servidos pelo próprio site.
 
 ## Testes
-- `node --test tests/regras.test.mjs tests/metricas.test.mjs tests/dryver.test.mjs tests/notas.test.mjs tests/painel.test.mjs`
+- `node --test tests/regras.test.mjs tests/metricas.test.mjs tests/dryver.test.mjs tests/notas.test.mjs tests/painel.test.mjs tests/bancos.test.mjs tests/tags.test.mjs`
 - `node tests/tela.test.mjs`, `node tests/tela-painel.test.mjs` e `node tests/tela-iniciante.test.mjs` (precisam do Playwright)
 - `psql -f tests/banco.sql` em um Postgres 16 vazio e descartável
 

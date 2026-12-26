@@ -40,7 +40,7 @@ test('conta entra no vencimento; data ilegível vira hoje, com aviso', () => {
 test('aprende o nome, a classificação e a loja das notas salvas', () => {
   const g = [{ data: '2026-12-01', descricao: 'Pão Francês', local: 'São Vicente', categoria: 'Alimentação', subcategoria: 'Pão', tipo_custo: 'Variável', medida: 'KG', fonte: 'nota', id_externo: `${CHAVE}|1|PAO FRANCES KG`, valor_total: 5 }];
   const n = preparar(doc({ chave: CHAVE, local: 'Outra razão social', itens: [item({ texto: 'PAO  FRANCES KG', nome: 'Pãozinho', categoria: 'Padaria' })] }), aprender(g), HOJE);
-  assert.equal(n.local, 'São Vicente'); assert.equal(n.itens[0].nome, 'Pão Francês'); assert.equal(n.itens[0].subcategoria, 'Pão'); assert.equal(n.itens[0].categoria, 'Alimentação');
+  assert.equal(n.local, 'São Vicente'); assert.equal(n.itens[0].nome, 'Pão Francês'); assert.deepEqual(n.itens[0].tags, ['Alimentação', 'Pão']);
   const v = vocabulario(g); assert.deepEqual([v.nomes, v.locais], [['Pão Francês'], ['São Vicente']]); assert.ok(v.categorias.includes('Alimentação > Pão') && v.categorias.includes('Transporte > Multa') && v.categorias.length <= 300);
 });
 test('não lança duas vezes a mesma compra', () => {
@@ -55,7 +55,7 @@ test('não lança duas vezes a mesma compra', () => {
 test('linhas têm identificador único e a conferência aponta o que falta', () => {
   const n = preparar(doc({ itens: [item(), item(), item({ categoria: '' })] }), nada, HOJE), l = linhas(n, 'c');
   assert.equal(new Set(l.map((x) => x.id_externo)).size, 3); assert.equal(l[0].pagamento, 'Crédito');
-  assert.match(conferir(n), /categoria/); n.itens[2].categoria = 'Bebida'; assert.equal(conferir(n), null);
+  assert.match(conferir(n), /ao menos uma tag/); n.itens[2].tags = ['Bebida']; assert.equal(conferir(n), null);
   assert.match(conferir(preparar(doc({ itens: [item({ valor: null, valor_unitario: null })] }), nada, HOJE)), /valor/);
 });
 test('reaproveita o local que a pessoa já usa', () => {
@@ -138,7 +138,7 @@ test('só pede nome para texto novo, com os parecidos da pessoa', () => {
   const d = doc({ itens: ['PAO FRANCES KG', 'CERV IMP ZERO 350ML', 'CERV IMP ZERO 350ML'].map((texto) => ({ texto, medida: 'UN', quantidade: 1, valor_unitario: 1, valor: 1, desconto: 0 })) }), novos = semNome(d, aprender(g), g);
   assert.deepEqual(novos.map((n) => [n.texto, n.parecidos]), [['CERV IMP ZERO 350ML', ['Cerveja Império Zero 350ml']]]);
   const n = preparar(darNomes(d, novos, [{ n: 0, nome: 'Cerveja Império Zero 350ml', categoria: 'Outros', subcategoria: null }, { n: 9, nome: 'x' }]), aprender(g), HOJE);
-  assert.deepEqual(n.itens.map((i) => [i.nome, i.categoria]), [['Pão Francês', 'Alimentação'], ['Cerveja Império Zero 350ml', 'Bebida'], ['Cerveja Império Zero 350ml', 'Bebida']]); assert.deepEqual(parecidos('XYZ 350ML', ['Cerveja 350ml']), []);
+  assert.deepEqual(n.itens.map((i) => [i.nome, i.tags[0]]), [['Pão Francês', 'Alimentação'], ['Cerveja Império Zero 350ml', 'Bebida'], ['Cerveja Império Zero 350ml', 'Bebida']]); assert.deepEqual(parecidos('XYZ 350ML', ['Cerveja 350ml']), []);
 });
 test('nota já lançada por foto sem chave é reconhecida no QR Code', () => {
   const foto = preparar(doc({ data: '2026-12-19', total: 1012.97, itens: [item({ texto: 'TUDO', valor: 1012.97, valor_unitario: 1012.97 })] }), nada, HOJE), salvos = linhas(foto, 'c').map((l) => ({ ...l, valor_total: 1012.97 }));

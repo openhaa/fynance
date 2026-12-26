@@ -1,6 +1,7 @@
 // Descobre assinaturas, contas e rendas que se repetem. Regras puras, testadas em tests/painel.test.mjs.
 import { semAcento } from './regras.js';
 import { ehConta } from './metricas.js';
+import { temTag } from './tags.js';
 import { lugar, mediana, somar } from './painel.js';
 
 const dias = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
@@ -49,12 +50,12 @@ export function recorrentes(movs, hoje, nomes = {}, natureza = 'gasto') {
   const junta = (chave, nome, linhas, rotulo) => {
     const conhecida = natureza === 'gasto' && CONTAS.test(chave), s = serie(linhas, hoje, conhecida ? 2.2 : 1.5); if (!s) return false;
     const recentes = s.vezes.slice(-6), valores = recentes.map((v) => (conhecida ? v.soma : v.valor)), meio = mediana(valores), estavel = valores.filter((v) => perto(v, meio, 0.1)).length / valores.length >= 0.6;
-    const cat = linhas.findLast((l) => l.categoria && l.categoria !== 'Sem detalhe')?.categoria || null, conta = conhecida || linhas.some((l) => (l.detalhado || l.regra) && ehConta(l) && semAcento(l.categoria) !== 'assinaturas');
+    const cat = linhas.findLast((l) => l.categoria && l.categoria !== 'Sem detalhe')?.categoria || null, conta = conhecida || linhas.some((l) => (l.detalhado || l.regra) && ehConta(l) && !temTag(l, 'Assinaturas'));
     const diasMes = recentes.map((v) => Number(v.data.slice(8))), regrado = Math.max(...diasMes) - Math.min(...diasMes) <= 8;
     if (natureza === 'gasto' && s.ritmo === 'mes' && !conta && !cat && s.vezes.length < 4) return false;
     // Valor que muda só conta quando é conta conhecida ou chega sempre nos mesmos dias. Compra de mercado não entra.
     if (!estavel && natureza === 'gasto' && !conta && !(s.vezes.length >= 4 && regrado && !linhas.some((l) => l.detalhado))) return false;
-    if (estavel && natureza === 'gasto' && !conta && s.ritmo === 'mes' && semAcento(cat || '') !== 'assinaturas' && linhas.some((l) => l.detalhado) && !regrado) return false;
+    if (estavel && natureza === 'gasto' && !conta && s.ritmo === 'mes' && !linhas.some((l) => temTag(l, 'Assinaturas')) && linhas.some((l) => l.detalhado) && !regrado) return false;
     const ultima = s.vezes.at(-1), quanto = (v) => (conhecida ? v.soma : v.valor), futuro = linhas.filter((l) => l.data > hoje || l.a_pagar).sort((a, b) => a.data.localeCompare(b.data))[0];
     let proxima = futuro?.data || ultima.data; if (!futuro) for (let i = 1; proxima <= ultima.data; i++) proxima = maisMeses(ultima.data, s.ritmo === 'ano' ? 12 * i : i);
     const valor = estavel ? quanto(ultima) : somar(s.vezes.slice(-3).map((v) => v.soma)) / Math.min(3, s.vezes.length), antes = quanto(s.vezes.at(-2));
