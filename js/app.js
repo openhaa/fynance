@@ -519,11 +519,12 @@ function telaImportar() {
     formulario(async (d, f) => {
       const arquivos = [...f.elements.arquivo.files], dono = d.dono?.trim() || null, instituicao = d.instituicao.trim(); let novas = 0, repetidos = 0;
       for (const a of arquivos) {
+        const titular = [d.titular, ...E.ligacoes.filter((l) => l.pagador === dono).map((l) => l.titular)].filter(Boolean).join(';');
         const texto = decodificar(await a.arrayBuffer()), nome = a.name.toLowerCase(), ofx = nome.endsWith('.ofx') || /<OFX>/i.test(texto.slice(0, 2000));
         let p;
         if (nome.endsWith('.json')) p = lerPacote(texto);
         else {
-          const nubank = !ofx && ehNubank(texto), doBanco = nubank ? 'Nubank' : instituicao, lidas = (nubank ? lerNubank(texto, d.titular) : ofx ? lerOFX(texto, d.titular) : lerCSVBanco(texto, d.titular, d.tipo === 'fatura')).map((t) => ({ ...t, pagador: dono, instituicao: doBanco }));
+          const nubank = !ofx && ehNubank(texto), doBanco = nubank ? 'Nubank' : instituicao, lidas = (nubank ? lerNubank(texto, titular) : ofx ? lerOFX(texto, titular) : lerCSVBanco(texto, titular, d.tipo === 'fatura')).map((t) => ({ ...t, pagador: dono, instituicao: doBanco }));
           if (!doBanco) throw new Error('Informe de qual banco é o arquivo.');
           const datas = lidas.map((t) => t.data).sort(), limpas = semRepetidos(lidas, await db.transacoesEntre(E.atual.id, outroDia(datas[0], -FOLGA), outroDia(datas.at(-1), FOLGA))); repetidos += lidas.length - limpas.length; p = { transacoes: limpas };
         }
@@ -533,7 +534,7 @@ function telaImportar() {
       const ligadas = await db.rpc('cruzar', { controle: E.atual.id });
       await recarregar(); avisar(`${novas} registros novos. ${ligadas} compras ligadas à fatura ou ao extrato.${repetidos ? ` ${repetidos} já tinham entrado por outro arquivo.` : ''}`);
     },
-    campo('Seu nome como aparece no banco', 'titular', { placeholder: 'Para não contar transferências entre suas contas', autocomplete: 'name' }),
+    campo('Seu nome como aparece no banco', 'titular', { placeholder: 'Se tiver empresa: Seu Nome; Nome da Empresa', autocomplete: 'name' }),
     campo('De quem é a conta ou o cartão', 'dono', { required: true, maxlength: 60, list: 'd-dono', placeholder: 'Ex.: seu primeiro nome', value: [...contasDe(E.contas, E.movs)].find(([, is]) => is.includes('Nubank'))?.[0] || '' }), sugestoes('d-dono', [...contasDe(E.contas, E.movs).keys()]),
     h('div', { class: 'dupla' }, campo('Banco', 'instituicao', { maxlength: 60, list: 'd-instituicao', required: true, value: 'Nubank' }), escolha('Se for CSV, é', 'tipo', [['extrato', 'Extrato da conta'], ['fatura', 'Fatura do cartão']])), sugestoes('d-instituicao', [...new Set([...E.contas.map((c) => c.instituicao), ...BANCOS])]),
     h('label', { class: 'soltar' }, icone('arquivo'), h('b', {}, 'Arquivos: escolha ou solte aqui'), nomes,

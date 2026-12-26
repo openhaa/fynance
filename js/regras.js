@@ -37,17 +37,18 @@ export function lerCSV(texto) {
 }
 
 // Pagamento de fatura, dinheiro entre contas da própria pessoa e devolução não são gasto nem ganho.
+// O titular pode ter mais de um nome, separado por ponto e vírgula: a pessoa e a empresa dela.
 // O banco às vezes troca letras acentuadas por "?".
 const temNome = (d, nome) => new RegExp([...nome].map((c) => (/[a-z]/.test(c) ? `[${c}?]` : /\s/.test(c) ? '\\s+' : '.')).join('')).test(d);
 export function classificar(descricao, valor, nomeTitular = '') {
-  const d = semAcento(descricao), nome = semAcento(nomeTitular).trim();
+  const d = semAcento(descricao), nomes = semAcento(nomeTitular).split(';').map((n) => n.trim()).filter((n) => n.length > 5);
   if (/pagamento d[ae] fatura|pagamento recebido/.test(d)) return ['ignorar', 'Pagamento de fatura'];
   if (/^parcelamento de fatura/.test(d)) return ['ignorar', 'Fatura parcelada, compras já contadas'];
   if (/devolvid|estorno|reembolso/.test(d)) return ['ignorar', 'Devolução ou estorno'];
   if (/adicionado para pix no credito/.test(d)) return ['ignorar', 'Pix no crédito, contado na fatura'];
   if (/deposito de emprestimo/.test(d)) return ['ignorar', 'Empréstimo recebido'];
   if (/aplicacao rdb|resgate rdb|resgate de? |aplicacao |dinheiro guardado|reserva de ipo|venda de cripto|saldo nuinvest/.test(d)) return ['ignorar', 'Aplicação ou resgate'];
-  if (nome.length > 5 && /transfer|pix/.test(d) && temNome(d, nome)) return ['ignorar', 'Entre contas próprias'];
+  if (/transfer|pix/.test(d) && nomes.some((n) => temNome(d, n))) return ['ignorar', 'Entre contas próprias'];
   return [valor < 0 ? 'gasto' : 'ganho', null];
 }
 
