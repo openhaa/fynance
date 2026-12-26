@@ -54,6 +54,8 @@ async function funcao(nome, corpo) {
   throw erro ? new Error(erro) : traduz(/Failed to send/i.test(error.message) ? 'Failed to fetch' : 'Não consegui ler agora. Tente de novo.');
 }
 export const perguntar = (corpo) => funcao('perguntar', corpo);
+export const coletarBancos = (controle) => funcao('coletar-bancos', { controle });
+export const gravarColeta = (ligacao, dados) => rpc('gravar_coleta', { ligacao, dados });
 export const lerNota = (corpo) => funcao('ler-nota', corpo);
 export const lerQR = (corpo) => funcao('ler-qr', corpo);
 export const inserir = (t, linha) => ok(sb.from(t).insert(linha));

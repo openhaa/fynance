@@ -33,6 +33,10 @@ O vencimento continua guardado depois do pagamento. O Resumo soma o que está em
 
 A conta a pagar guarda a linha digitável e o Pix copia e cola (`banco/011-codigos-de-pagamento.sql`, `js/pagamento.js`). Os dígitos são conferidos antes de gravar, o QR Code é lido no próprio aparelho (`js/ler-qr.js`), e o site só mostra e copia os códigos: o pagamento é feito no aplicativo do banco. Bibliotecas em `vendor/`: jsQR (Apache 2.0), zxing-wasm (MIT, para a câmera) e qrcode-generator (MIT).
 
+## Coleta dos bancos
+Uma vez por dia, na primeira abertura do site, o Fynance traz saldo e lançamentos dos bancos ligados pelo [Pluggy](https://pluggy.ai) (Open Finance, só leitura). A Edge Function `supabase/functions/coletar-bancos` guarda as chaves nos segredos `PLUGGY_CLIENT_ID` e `PLUGGY_CLIENT_SECRET`; o navegador classifica (`js/bancos.js`) e grava com a permissão da pessoa (`banco/020-coletar-bancos.sql`).
+Cada ligação é criada no banco de dados, com a data a partir da qual a coleta vale: antes dela, valem os arquivos já importados. Se um arquivo do mesmo período for importado depois, o que a coleta já trouxe não entra de novo.
+
 ## Dívidas
 **Painel** (`js/tela-painel.js`) mostra ganhos, gastos, ritmo do mês, categorias, lugares e fontes de renda no período escolhido. As contas ficam em `js/painel.js` e os gráficos, em SVG e com tabela, em `js/graficos.js`. **Orçamento**, **Recorrentes** e **Plano** (próximos passos, metas e patrimônio) usam `banco/018-planejar.sql`, `js/planejar.js` e `js/recorrentes.js`. As ideias vieram do [Broke](https://github.com/nextwork-projects/broke) (MIT), reescritas para o Brasil.
 
