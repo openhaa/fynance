@@ -34,6 +34,7 @@ insert into public.gastos (controle_id, id_externo, data, local, descricao, valo
 insert into public.ganhos (controle_id, id_externo, data, local, descricao, valor, categoria) select '99000000-0000-0000-0000-000000000001', v.i, '2020-01-01', 'X', v.d, 10, v.c from (values
   ('t1', '13º salário', 'Salário'), ('t2', 'Volta', 'CashBack'), ('t3', 'FGTS depositado', 'Descontos do holerite'), ('t4', 'Ajuda', 'Família')) v(i, d, c);
 \i banco/022-tags.sql
+\i banco/023-tags-do-dryver.sql
 create function pg_temp.igual(o text, a anyelement, b anyelement) returns void language plpgsql as $$
 begin if a is distinct from b then raise exception 'FALHOU %: % <> %', o, a, b; end if; raise notice 'ok %', o; end $$;
 create function pg_temp.falha(o text, q text) returns void language plpgsql as $$
@@ -319,25 +320,25 @@ select pg_temp.falha('estranho grava meta', $$insert into public.metas (controle
 select pg_temp.sou(1); delete from public.bens; select pg_temp.igual('apagar o bem apaga os saldos', (select count(*) from public.saldos), 0::bigint);
 -- Coleta dos bancos: só admin lê e grava, e repetir não duplica.
 reset role; insert into public.ligacoes_banco (id, controle_id, item_id, pagador, instituicao, desde_extrato, desde_fatura) values ('30000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', gen_random_uuid(), 'Bia', 'Banco X', '2026-03-02', '2026-03-06'); set role authenticated;
-create function pg_temp.coleta(linhas jsonb, origem text default 'fatura') returns integer language sql as $$ select public.gravar_coleta('30000000-0000-0000-0000-000000000001', jsonb_build_object('saldo', 10.5, 'limite_livre', 3, 'origens', jsonb_build_array(jsonb_build_object('origem', origem, 'de', '2026-01-01', 'linhas', linhas)))) $$;
+create function pg_temp.coleta_tags(linhas jsonb, origem text default 'fatura') returns integer language sql as $$ select public.gravar_coleta('30000000-0000-0000-0000-000000000001', jsonb_build_object('saldo', 10.5, 'limite_livre', 3, 'origens', jsonb_build_array(jsonb_build_object('origem', origem, 'de', '2026-01-01', 'linhas', linhas)))) $$;
 create function pg_temp.doX() returns bigint language sql as $$ select count(*) from public.transacoes where instituicao = 'Banco X' $$;
 select pg_temp.sou(1);
-select pg_temp.igual('coleta grava só depois do corte', pg_temp.coleta('[{"id_externo":"pluggy|a","data":"2026-03-10","descricao":"Loja","valor":20,"tipo":"gasto","motivo":null},{"id_externo":"pluggy|b","data":"2026-03-12","descricao":"Posto","valor":50,"tipo":"gasto","motivo":null},{"id_externo":"pluggy|velha","data":"2026-03-05","descricao":"Antiga","valor":9,"tipo":"gasto","motivo":null}]'), 2);
+select pg_temp.igual('coleta grava só depois do corte', pg_temp.coleta_tags('[{"id_externo":"pluggy|a","data":"2026-03-10","descricao":"Loja","valor":20,"tipo":"gasto","motivo":null},{"id_externo":"pluggy|b","data":"2026-03-12","descricao":"Posto","valor":50,"tipo":"gasto","motivo":null},{"id_externo":"pluggy|velha","data":"2026-03-05","descricao":"Antiga","valor":9,"tipo":"gasto","motivo":null}]'), 2);
 insert into public.gastos (controle_id, data, local, descricao, valor_unitario, categoria, criado_por) values ('10000000-0000-0000-0000-000000000001', '2026-03-10', 'Loja', 'Item da coleta', 20, 'Outros', '00000000-0000-0000-0000-000000000001');
 update public.gastos set transacao_id = (select id from public.transacoes where id_externo = 'pluggy|a') where descricao = 'Item da coleta';
-select pg_temp.igual('coleta com id novo não duplica', pg_temp.coleta('[{"id_externo":"pluggy|a2","data":"2026-03-11","descricao":"Loja","valor":20,"tipo":"gasto","motivo":null},{"id_externo":"pluggy|b","data":"2026-03-12","descricao":"Posto","valor":55,"tipo":"gasto","motivo":null}]'), 0);
+select pg_temp.igual('coleta com id novo não duplica', pg_temp.coleta_tags('[{"id_externo":"pluggy|a2","data":"2026-03-11","descricao":"Loja","valor":20,"tipo":"gasto","motivo":null},{"id_externo":"pluggy|b","data":"2026-03-12","descricao":"Posto","valor":55,"tipo":"gasto","motivo":null}]'), 0);
 select pg_temp.igual('coleta mantém a ligação com a compra', (select count(*) from public.gastos g join public.transacoes t on t.id = g.transacao_id where g.descricao = 'Item da coleta' and t.id_externo = 'pluggy|a2'), 1::bigint);
 select pg_temp.igual('coleta corrige o valor', (select valor from public.transacoes where id_externo = 'pluggy|b'), 55::numeric);
-select pg_temp.igual('coleta vazia não grava', pg_temp.coleta('[]'), 0); select pg_temp.igual('coleta vazia não apaga', pg_temp.doX(), 2::bigint);
-select pg_temp.igual('coleta tira autorização cancelada', pg_temp.coleta('[{"id_externo":"pluggy|c","data":"2026-03-13","descricao":"Bar","valor":7,"tipo":"gasto","motivo":null}]'), 1);
+select pg_temp.igual('coleta vazia não grava', pg_temp.coleta_tags('[]'), 0); select pg_temp.igual('coleta vazia não apaga', pg_temp.doX(), 2::bigint);
+select pg_temp.igual('coleta tira autorização cancelada', pg_temp.coleta_tags('[{"id_externo":"pluggy|c","data":"2026-03-13","descricao":"Bar","valor":7,"tipo":"gasto","motivo":null}]'), 1);
 select pg_temp.igual('coleta não tira compra ligada', (select string_agg(id_externo, ',' order by id_externo) from public.transacoes where instituicao = 'Banco X'), 'pluggy|a2,pluggy|c');
 select pg_temp.igual('coleta guarda a falha', public.gravar_coleta('30000000-0000-0000-0000-000000000001', '{"erro":"Banco fora do ar"}'), 0);
 select pg_temp.igual('coleta que falhou mantém o saldo', (select erro || saldo from public.ligacoes_banco), 'Banco fora do ar10.50');
-select pg_temp.falha('coleta com origem inventada', $$select pg_temp.coleta('[]', 'outra')$$);
+select pg_temp.falha('coleta com origem inventada', $$select pg_temp.coleta_tags('[]', 'outra')$$);
 select pg_temp.falha('admin liga um banco pelo site', $$insert into public.ligacoes_banco (controle_id, item_id, pagador, instituicao, desde_extrato, desde_fatura) values ('10000000-0000-0000-0000-000000000001', gen_random_uuid(), 'X', 'Y', '2026-01-01', '2026-01-01')$$);
 select pg_temp.falha('admin troca a conexão', $$update public.ligacoes_banco set item_id = gen_random_uuid()$$);
-select pg_temp.sou(2); select pg_temp.igual('lançador não vê ligações', (select count(*) from public.ligacoes_banco), 0::bigint); select pg_temp.falha('lançador grava coleta', $$select pg_temp.coleta('[]')$$);
-select pg_temp.sou(5); select pg_temp.falha('estranho grava coleta', $$select pg_temp.coleta('[]')$$);
+select pg_temp.sou(2); select pg_temp.igual('lançador não vê ligações', (select count(*) from public.ligacoes_banco), 0::bigint); select pg_temp.falha('lançador grava coleta', $$select pg_temp.coleta_tags('[]')$$);
+select pg_temp.sou(5); select pg_temp.falha('estranho grava coleta', $$select pg_temp.coleta_tags('[]')$$);
 -- Convidados: o convite só é conferido pelo servidor, e a IA tem limite por pessoa.
 select pg_temp.falha('pessoa comum confere convite', $$select public.conferir_convite('x')$$);
 select pg_temp.falha('pessoa lê o uso da IA', $$select * from private.uso_ia$$);
@@ -385,3 +386,20 @@ select pg_temp.igual('importação antiga ganha tags', pg_temp.tg('t7'), 'Viagem
 select pg_temp.igual('movimentos traz as tags', (select tags from public.movimentos where controle_id = '99000000-0000-0000-0000-000000000001' and descricao = 'IOF'), array['Viagem', 'IOF', 'Imposto']);
 insert into public.regras_categoria (controle_id, texto, categoria) values ('99000000-0000-0000-0000-000000000001', 'loja x', 'IPTU');
 select pg_temp.igual('regra antiga ganha tags', (select tags from public.regras_categoria where texto = 'loja x'), array['IPTU', 'Imposto']);
+
+-- Tags do Dryver: a coleta traz as novas e respeita as mudadas aqui.
+select set_config('t.uid', '99000000-0000-0000-0000-000000000009', false);
+insert into public.membros (controle_id, user_id, papel, email) values ('99000000-0000-0000-0000-000000000001', '99000000-0000-0000-0000-000000000009', 'dono', 'antes@x.com') on conflict do nothing;
+create function pg_temp.coleta_tags(sub text, tg jsonb, tc jsonb default null) returns jsonb language sql as $$ select public.coletar_dryver('99000000-0000-0000-0000-000000000001', pg_temp.dry(
+  jsonb_build_array(pg_temp.corrida('dt1', '2026-01-01', 10) || jsonb_build_object('tags', tc)), jsonb_build_array(pg_temp.carro('dt2', '2026-01-01', 90, sub) || jsonb_build_object('local', 'Oficina', 'descricao', 'Item', 'tags', tg)))) $$;
+select pg_temp.coleta_tags('Pedágio', null::jsonb);
+select pg_temp.igual('sem tags no Dryver valem as do Fynance', concat_ws(';', pg_temp.tg('dt2'), pg_temp.tn('dt1')), 'Transporte|Pedágio;Corridas');
+update public.gastos set tags = array['Transporte', 'Pedágio', 'Minha'] where id_externo = 'dt2';
+select pg_temp.igual('tag nova atualiza', pg_temp.coleta_tags('Pedágio', '["Transporte","Pedágio","Viagem"]', '["Corridas","Chuva"]'), '{"gastos": 0, "ganhos": 0, "removidos": 0, "atualizados": 2}'::jsonb);
+select pg_temp.igual('entra sem perder a da pessoa', concat_ws(';', pg_temp.tg('dt2'), pg_temp.tn('dt1')), 'Transporte|Pedágio|Minha|Viagem;Corridas|Chuva');
+select pg_temp.igual('a mesma coleta não muda nada', pg_temp.coleta_tags('Pedágio', '["Transporte","Pedágio","Viagem"]', '["Corridas","Chuva"]'), '{"gastos": 0, "ganhos": 0, "removidos": 0, "atualizados": 0}'::jsonb);
+update public.gastos set tags = array['Trabalho', 'Transporte', 'Pedágio', 'Minha'] where id_externo = 'dt2';
+select pg_temp.coleta_tags('Estacionamento', '["Transporte","Estacionamento","Viagem"]', '["Corridas"]');
+select pg_temp.igual('tipo corrigido chega, tag tirada não volta e a principal fica', concat_ws(';', pg_temp.tg('dt2'), pg_temp.tn('dt1')), 'Trabalho|Transporte|Minha|Estacionamento;Corridas');
+select pg_temp.coleta_tags('Estacionamento', null::jsonb);
+select pg_temp.igual('página antiga não apaga', pg_temp.tg('dt2'), 'Trabalho|Transporte|Minha|Estacionamento');

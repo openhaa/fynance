@@ -23,3 +23,12 @@ test('pedágios: estorno anula a passagem e o da corrida não repete o da fatura
     corridas: [{ id: 'k', app: 'Particular', data: '2026-01-05', valor: 10, pedagio: 20.3 }, { id: 'l', app: 'Particular', data: '2026-01-06', valor: 10, pedagio: 20.3 }] });
   a.deepEqual(gastos.map((g) => g.id_externo), ['pedagio:p3', 'pedagio:corrida-l']);
 });
+test('tags do Dryver entram depois da principal, e Madrugada sai da hora', () => {
+  const painel = [arq('corridas_arquivo#0', [{ id: 'u1', app: 'Uber', data: '2026-01-01', inicio: '05:59', recebido: 7 }, { id: 'u2', app: 'Uber', data: '2026-01-01', inicio: '06:00', recebido: 8 }]), arq('drivvo_despesas#0', [{ id: 'd1', fonte: 'Drivvo', data: '2026-01-01', categoria: 'Troca de óleo', valor: 90 }]), arq('abastecimentos#0', [{ id: 'a1', data: '2026-01-01', combustivel: 'Etanol', valor: 50, odometro: 7 }]), arq('pedagios#0', [{ id: 'p1', data: '2026-01-05', valor: 20 }])];
+  const l = { painel, tagsCorrida: [{ colecao: 'tags_corrida', id: 'u1', dados: { tags: ['Chuva'] } }], corridas: [{ id: 'c', app: '99', data: '2026-01-02', inicio: '10:00:00', valor: 9, tags: ['Aeroporto'] }], abastecimentos: [{ id: 's', fonte: 'drivvo', odometro: 7, data: '2026-01-01', valor: 50, tags: ['Viagem'] }],
+    despesas: [{ id: 'x', fonte: 'drivvo', data: '2026-01-01', tipo: 'Troca de óleo', valor: 90, tags: ['Manutenção', 'Óleo'] }, { id: 'y', fonte: 'site', data: '2026-01-03', tipo: 'IPVA / licenciamento', valor: 80, tags: ['IPVA', 'Imposto'] }] };
+  const r = traduzir(l); a.deepEqual(r.ganhos.map((g) => g.tags), [['Corridas', 'Chuva', 'Madrugada'], ['Corridas'], ['Corridas', 'Aeroporto']]);
+  a.deepEqual(r.gastos.map((g) => g.tags), [['Transporte', 'Combustível', 'Viagem'], ['Transporte', 'Manutenção', 'Óleo'], ['Transporte', 'IPVA / licenciamento', 'IPVA', 'Imposto'], null]);
+  // Sem a coluna no Dryver, a coleta segue como antes e não mexe nas tags daqui.
+  const sem = (x) => x.map(({ tags, ...y }) => y), v = traduzir({ ...l, tagsCorrida: [], corridas: sem(l.corridas), abastecimentos: sem(l.abastecimentos), despesas: sem(l.despesas) }); a.ok([...v.ganhos, ...v.gastos].every((x) => x.tags === null)); a.equal(v.gastos.length, 4);
+});

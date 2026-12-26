@@ -6,7 +6,7 @@ export const srv = http.createServer(async (q, r) => { try { const p = new URL(q
 const url = `http://localhost:${srv.address().port}/`;
 // Dryver falso: outro banco, com login próprio.
 const dryverFalso = `function dryverFalso(){ let dentro=!!localStorage.getItem('dryver-falso');
- const D={painel_dados:[{colecao:'arquivo',id:'corridas_arquivo#0',dados:{rows:[{id:'a',app:'Uber',tipo:'UberX',km:3.1,data:'2026-01-01',inicio:'09:58',recebido:7.16}]}}],corridas:[],abastecimentos:[],despesas:[{id:'e',fonte:'site',data:'2026-01-02',tipo:'Estacionamento',descricao:'Bolsão',valor:10}]};
+ const D={painel_dados:[{colecao:'arquivo',id:'corridas_arquivo#0',dados:{rows:[{id:'a',app:'Uber',tipo:'UberX',km:3.1,data:'2026-01-01',inicio:'09:58',recebido:7.16}]}}],corridas:[],abastecimentos:[],despesas:[{id:'e',fonte:'site',data:'2026-01-02',tipo:'Estacionamento',descricao:'Bolsão',valor:10,tags:['Estacionamento','Evento']}]};
  const q=(t)=>{const o={select:()=>o,eq:()=>o,order:()=>o,range:()=>o,then:(res)=>res({data:dentro?D[t]:[],error:null})};return o};
  return {from:q,auth:{getSession:async()=>({data:{session:dentro?{}:null},error:null}),signOut:async()=>{dentro=false;localStorage.removeItem('dryver-falso');return {error:null}},signInWithPassword:async({password})=>password==='dryver'?(dentro=true,localStorage.setItem('dryver-falso','1'),{data:{},error:null}):{data:null,error:{message:'Invalid login credentials'}}}}}`;
 const falso = (papel, novo) => `${dryverFalso}
