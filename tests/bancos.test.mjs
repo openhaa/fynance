@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { precisaColetar, traduzirBanco } from '../js/bancos.js';
+import { casarTransferencias, precisaColetar, traduzirBanco } from '../js/bancos.js';
 import { semRepetidos } from '../js/extratos.js';
 import { dia, entrar, lerBanco } from '../supabase/functions/coletar-bancos/pluggy.js';
 
@@ -39,4 +39,12 @@ test('leitura do Pluggy: páginas, fuso e erros sem segredo', async () => {
   assert.equal(c.origem, 'fatura'); assert.equal(c.limite_livre, 2); assert.deepEqual(c.transacoes.map((x) => [x.id, x.valor, x.moeda, x.parcelas]), [['x', 1, 'BRL', 2], ['y', 29.46, 'BRL', null]]);
   assert.match(pedidos[2], /v2\/transactions\?accountId=c1&dateFrom=2026-02-01$/); assert.match(pedidos[3], /transactions\?accountId=c1&after=abc$/);
   await assert.rejects(entrar('i', 's3cr3t', async () => ({ ok: false, status: 401 })), (e) => /recusou as chaves/.test(e.message) && !/s3cr3t/.test(e.message));
+});
+test('outros bancos: repasse da Uber, fatura, pendente e Pix sem nome', () => {
+  const uber = ler('extrato', [t('1', '2026-03-05', 'GANHOS UBER', 12.08), t('2', '2026-03-05', 'DEBITO ENVIO PIX', -137.5), t('3', '2026-03-05', 'DEBITO ENVIO PIX', -9), t('4', '2026-03-05', 'DEBITO ENVIO PIX', -8, { propria: true })]);
+  const outro = ler('extrato', [t('5', '2026-03-06', 'Transferência Recebida|Bia Exemplo da Silva', 137.5), t('6', '2026-03-06', 'PGTO FAT CARTAO X', -64.87), t('7', '2026-03-06', 'Saída RENEGOCIACAO 05/48', -476.94, { pendente: true })]);
+  casarTransferencias([uber, outro]);
+  assert.deepEqual(resumo(uber).map((x) => x[3]), ['Repasse da Uber, corridas já contadas', 'Entre contas próprias', null, 'Entre contas próprias']);
+  assert.deepEqual(resumo(outro).map((x) => x[3]), ['Entre contas próprias', 'Pagamento de fatura']);
+  assert.equal(ler('fatura', [t('8', '2026-03-06', 'Loja', 5, { pendente: true })]).origens[0].linhas.length, 1);
 });

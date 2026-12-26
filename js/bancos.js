@@ -4,6 +4,7 @@ import { classificar, semAcento } from './regras.js';
 export const ESPERA_HORAS = 12;
 export const precisaColetar = (ligacoes, agora = Date.now()) => ligacoes.some((l) => l.ativa && (!l.tentado_em || agora - Date.parse(l.tentado_em) > ESPERA_HORAS * 3600_000));
 
+const PROPRIA = 'Entre contas próprias';
 const centavos = (n) => Math.round(Math.abs(n) * 100) / 100;
 function traduzirUma(origem, t, titular) {
   // O nome de quem mandou ou recebeu vem depois de uma barra. A parcela fica no fim, como na fatura do banco.
@@ -12,15 +13,16 @@ function traduzirUma(origem, t, titular) {
   if (parcela) descricao = `${m ? m[1] : descricao} - Parcela ${parcela}`;
   // No cartão, compra é positiva e pagamento é negativo. Na conta, vale o tipo.
   const sai = origem === 'fatura' ? t.valor > 0 : t.tipo ? t.tipo === 'DEBIT' : t.valor < 0, d = semAcento(descricao);
-  const [tipo, motivo] = origem === 'fatura' && !sai ? ['ignorar', 'Pagamento ou estorno'] : /cashback/.test(d) && !sai ? ['ganho', null] : classificar(descricao, sai ? -1 : 1, titular);
+  const [tipo, motivo] = origem === 'fatura' && !sai ? ['ignorar', 'Pagamento ou estorno'] : /cashback/.test(d) && !sai ? ['ganho', null]
+    : /^ganhos uber\b/.test(d) && !sai ? ['ignorar', 'Repasse da Uber, corridas já contadas'] : /^pgto fat\b/.test(d) ? ['ignorar', 'Pagamento de fatura'] : t.propria && origem === 'extrato' ? ['ignorar', PROPRIA] : classificar(descricao, sai ? -1 : 1, titular);
   return { id_externo: `pluggy|${t.id}`, data: t.data, descricao, valor: centavos(t.valor), tipo, motivo };
 }
 export function traduzirBanco({ desde, contas }, { titular = '' } = {}, hoje) {
   const origens = [];
   for (const origem of ['extrato', 'fatura']) {
     const daqui = contas.filter((c) => c.origem === origem); if (!daqui.length) continue;
-    // Parcelas futuras e pagamentos agendados ainda não aconteceram. Moeda sem conversão também espera.
-    const linhas = daqui.flatMap((c) => c.transacoes).filter((t) => t.data <= hoje && t.valor && t.moeda === 'BRL').map((t) => traduzirUma(origem, t, titular));
+    // Parcelas futuras, pagamentos agendados e cobranças pendentes na conta ainda não aconteceram. No cartão, a fatura aberta inteira é pendente. Moeda sem conversão também espera.
+    const linhas = daqui.flatMap((c) => c.transacoes).filter((t) => t.data <= hoje && t.valor && t.moeda === 'BRL' && !(origem === 'extrato' && t.pendente)).map((t) => traduzirUma(origem, t, titular));
     // Estorno ou IOF devolvido anula a cobrança original de mesmo valor.
     if (origem === 'fatura') for (const e of linhas.filter((x) => x.motivo === 'Pagamento ou estorno' && !/^pagamento/.test(semAcento(x.descricao)))) {
       const nome = semAcento(e.descricao).replace(/^(iof de volta de|estorno( de)?|credito de)\s*/, '').replace(/"/g, ''), iof = /^iof/.test(semAcento(e.descricao));
@@ -31,4 +33,13 @@ export function traduzirBanco({ desde, contas }, { titular = '' } = {}, hoje) {
   }
   const soma = (origem, campo) => { const v = contas.filter((c) => c.origem === origem && c[campo] != null).map((c) => Number(c[campo])); return v.length ? Math.round(v.reduce((s, n) => s + n, 0) * 100) / 100 : null; };
   return { saldo: soma('extrato', 'saldo'), limite_livre: soma('fatura', 'limite_livre'), origens };
+}
+// Alguns bancos não dizem para quem foi o Pix. Se o mesmo valor entrou em outra conta da pessoa em até 3 dias, é transferência própria.
+export function casarTransferencias(bancos) {
+  const linhas = bancos.flatMap((b, i) => b.origens.filter((o) => o.origem === 'extrato').flatMap((o) => o.linhas.map((l) => ({ l, i })))), usadas = new Set();
+  for (const { l, i } of linhas.filter((x) => x.l.tipo === 'gasto' && /^(debito )?(envio (de )?pix|pix enviado)$/.test(semAcento(x.l.descricao)))) {
+    const par = linhas.find((x) => x.i !== i && !usadas.has(x.l) && x.l.motivo === PROPRIA && /receb/.test(semAcento(x.l.descricao)) && x.l.valor === l.valor && Math.abs(Date.parse(x.l.data) - Date.parse(l.data)) <= 3 * 86400_000);
+    if (par) { usadas.add(par.l); l.tipo = 'ignorar'; l.motivo = PROPRIA; }
+  }
+  return bancos;
 }
