@@ -57,6 +57,14 @@ try {
   if (pasta) { await p.waitForTimeout(4000); await p.screenshot({ path: `${pasta}/dryver-ganhos.png` }); await p.setViewportSize({ width: 1200, height: 800 }); await p.screenshot({ path: `${pasta}/dryver-ganhos-pc.png` }); await p.setViewportSize({ width: 390, height: 800 }); }
   await p.getByRole('button', { name: 'Fechar o resumo da coleta' }).click(); await p.locator('.coleta').waitFor({ state: 'hidden' });
   await aba(p, 'Importar'); await p.getByText('Já coletado').waitFor(); await p.getByRole('button', { name: 'Desconectar' }).click(); await p.getByLabel('E-mail do Dryver').waitFor();
+  // Bancos: a coleta grava e cruza; a falha aparece no painel sem apagar o saldo.
+  await p.evaluate(() => { window.ESPERA = 0; window.LER0 = LER; const m = T.transacoes[0].data; T.ligacoes_banco.push({ id: 'l1', controle_id: 'c1', instituicao: 'Banco X', pagador: 'Bia', titular: 'Bia Exemplo', ativa: true, tentado_em: null, coletado_em: null, erro: null, saldo: null, limite_livre: null });
+    LER.unshift(() => ({ bancos: [{ ligacao: 'l1', desde: { extrato: m, fatura: m }, contas: [{ origem: 'extrato', saldo: 111.01, limite_livre: null, transacoes: [{ id: 'z1', data: m, descricao: 'Transferência Recebida|Caio', valor: 38, moeda: 'BRL', tipo: 'CREDIT' }] }, { origem: 'fatura', saldo: 9, limite_livre: 3.78, transacoes: [] }] }] }), () => ({ erro: 'Faltam as chaves do Pluggy nos segredos do Supabase.' })); });
+  await aba(p, 'Resumo'); await p.evaluate(() => document.querySelector('select[aria-label="Controle"]')?.dispatchEvent(new Event('change'))); await aba(p, 'Importar'); await p.getByText('Banco X de Bia').waitFor(); await p.getByRole('button', { name: 'Coletar agora' }).click();
+  await p.getByText('1 lançamento novo do banco.').waitFor(); await p.getByText('Limite livre no cartão: R$\u00a03,78').waitFor(); await p.getByText('R$\u00a0111,01').waitFor(); assert.equal(await p.evaluate(() => R.at(-1)[0]), 'cruzar');
+  if (pasta) await p.screenshot({ path: `${pasta}/bancos.png` });
+  await p.getByRole('button', { name: 'Coletar agora' }).click(); await p.locator('main').getByText('Faltam as chaves do Pluggy').waitFor(); await p.getByText('R$\u00a0111,01').waitFor();
+  await p.evaluate(() => { T.ligacoes_banco.length = 0; T.transacoes = T.transacoes.filter((x) => x.id !== 'pluggy|z1'); });
   // Nota: PDF de duas páginas, com falha em uma, conferência e gravação.
   const { PDFDocument } = createRequire(import.meta.url)('../vendor/pdf-lib.min.js'); const pdf = await PDFDocument.create(); pdf.addPage(); pdf.addPage();
   await aba(p, 'Gastos'); await p.getByRole('button', { name: 'Lançar gasto' }).first().click(); await p.getByRole('button', { name: 'Ler nota por QR Code ou foto' }).click();

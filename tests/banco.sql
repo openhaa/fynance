@@ -23,6 +23,7 @@ grant usage on schema auth, public to authenticated, anon;
 \i banco/017-negociar-dividas.sql
 \i banco/018-planejar.sql
 \i banco/019-acordo-varias-dividas.sql
+\i banco/020-coletar-bancos.sql
 create function pg_temp.igual(o text, a anyelement, b anyelement) returns void language plpgsql as $$
 begin if a is distinct from b then raise exception 'FALHOU %: % <> %', o, a, b; end if; raise notice 'ok %', o; end $$;
 create function pg_temp.falha(o text, q text) returns void language plpgsql as $$
@@ -306,7 +307,30 @@ with x as (delete from public.bens returning 1) select pg_temp.igual('lançador 
 select pg_temp.sou(5); select pg_temp.igual('estranho não vê o planejamento', pg_temp.planejar(), 0::bigint);
 select pg_temp.falha('estranho grava meta', $$insert into public.metas (controle_id, nome, valor) values ('10000000-0000-0000-0000-000000000001', 'X', 1)$$);
 select pg_temp.sou(1); delete from public.bens; select pg_temp.igual('apagar o bem apaga os saldos', (select count(*) from public.saldos), 0::bigint);
+-- Coleta dos bancos: só admin lê e grava, e repetir não duplica.
+reset role; insert into public.ligacoes_banco (id, controle_id, item_id, pagador, instituicao, desde_extrato, desde_fatura) values ('30000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', gen_random_uuid(), 'Bia', 'Banco X', '2026-03-02', '2026-03-06'); set role authenticated;
+create function pg_temp.coleta(linhas jsonb, origem text default 'fatura') returns integer language sql as $$ select public.gravar_coleta('30000000-0000-0000-0000-000000000001', jsonb_build_object('saldo', 10.5, 'limite_livre', 3, 'origens', jsonb_build_array(jsonb_build_object('origem', origem, 'de', '2026-01-01', 'linhas', linhas)))) $$;
+create function pg_temp.doX() returns bigint language sql as $$ select count(*) from public.transacoes where instituicao = 'Banco X' $$;
+select pg_temp.sou(1);
+select pg_temp.igual('coleta grava só depois do corte', pg_temp.coleta('[{"id_externo":"pluggy|a","data":"2026-03-10","descricao":"Loja","valor":20,"tipo":"gasto","motivo":null},{"id_externo":"pluggy|b","data":"2026-03-12","descricao":"Posto","valor":50,"tipo":"gasto","motivo":null},{"id_externo":"pluggy|velha","data":"2026-03-05","descricao":"Antiga","valor":9,"tipo":"gasto","motivo":null}]'), 2);
+insert into public.gastos (controle_id, data, local, descricao, valor_unitario, categoria, criado_por) values ('10000000-0000-0000-0000-000000000001', '2026-03-10', 'Loja', 'Item da coleta', 20, 'Outros', '00000000-0000-0000-0000-000000000001');
+update public.gastos set transacao_id = (select id from public.transacoes where id_externo = 'pluggy|a') where descricao = 'Item da coleta';
+select pg_temp.igual('coleta com id novo não duplica', pg_temp.coleta('[{"id_externo":"pluggy|a2","data":"2026-03-11","descricao":"Loja","valor":20,"tipo":"gasto","motivo":null},{"id_externo":"pluggy|b","data":"2026-03-12","descricao":"Posto","valor":55,"tipo":"gasto","motivo":null}]'), 0);
+select pg_temp.igual('coleta mantém a ligação com a compra', (select count(*) from public.gastos g join public.transacoes t on t.id = g.transacao_id where g.descricao = 'Item da coleta' and t.id_externo = 'pluggy|a2'), 1::bigint);
+select pg_temp.igual('coleta corrige o valor', (select valor from public.transacoes where id_externo = 'pluggy|b'), 55::numeric);
+select pg_temp.igual('coleta vazia não grava', pg_temp.coleta('[]'), 0); select pg_temp.igual('coleta vazia não apaga', pg_temp.doX(), 2::bigint);
+select pg_temp.igual('coleta tira autorização cancelada', pg_temp.coleta('[{"id_externo":"pluggy|c","data":"2026-03-13","descricao":"Bar","valor":7,"tipo":"gasto","motivo":null}]'), 1);
+select pg_temp.igual('coleta não tira compra ligada', (select string_agg(id_externo, ',' order by id_externo) from public.transacoes where instituicao = 'Banco X'), 'pluggy|a2,pluggy|c');
+select pg_temp.igual('coleta guarda a falha', public.gravar_coleta('30000000-0000-0000-0000-000000000001', '{"erro":"Banco fora do ar"}'), 0);
+select pg_temp.igual('coleta que falhou mantém o saldo', (select erro || saldo from public.ligacoes_banco), 'Banco fora do ar10.50');
+select pg_temp.falha('coleta com origem inventada', $$select pg_temp.coleta('[]', 'outra')$$);
+select pg_temp.falha('admin liga um banco pelo site', $$insert into public.ligacoes_banco (controle_id, item_id, pagador, instituicao, desde_extrato, desde_fatura) values ('10000000-0000-0000-0000-000000000001', gen_random_uuid(), 'X', 'Y', '2026-01-01', '2026-01-01')$$);
+select pg_temp.falha('admin troca a conexão', $$update public.ligacoes_banco set item_id = gen_random_uuid()$$);
+select pg_temp.sou(2); select pg_temp.igual('lançador não vê ligações', (select count(*) from public.ligacoes_banco), 0::bigint); select pg_temp.falha('lançador grava coleta', $$select pg_temp.coleta('[]')$$);
+select pg_temp.sou(5); select pg_temp.falha('estranho grava coleta', $$select pg_temp.coleta('[]')$$);
 reset role; set role anon;
+select pg_temp.falha('anônimo lê ligações', $$select * from public.ligacoes_banco$$);
+select pg_temp.falha('anônimo grava coleta', $$select public.gravar_coleta(gen_random_uuid(), '{}')$$);
 select pg_temp.falha('anônimo lê dívidas', $$select * from public.dividas$$);
 select pg_temp.falha('anônimo lê negociações', $$select * from public.negociacoes$$);
 select pg_temp.falha('anônimo ler', $$select * from public.gastos$$);

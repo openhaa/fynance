@@ -14,7 +14,8 @@ import { janelaPerguntar } from './perguntar.js';
 import { aplicarRegras } from './regras-categoria.js';
 import { categorias } from './categorias.js';
 import { apelidos } from './metricas.js';
-import { decodificar, lerCSVBanco, lerOFX, semRepetidos } from './extratos.js';
+import { decodificar, FOLGA, lerCSVBanco, lerOFX, semRepetidos } from './extratos.js';
+import { coletarSozinha, painelBancos } from './tela-bancos.js';
 import { abrirNota, notaPendente } from './tela-nota.js';
 import * as dryver from './dryver.js';
 import { daMesmaNota } from './notas.js';
@@ -106,11 +107,12 @@ async function abrir() {
   E.atual = E.controles.find((c) => c.id === localStorage.getItem('fynance-controle')) || E.controles[0] || null;
   if (E.atual) await carregar();
   desenhar();
+  coletarSozinha(E, pecas());
 }
 async function carregar() {
   const c = E.atual.id;
   localStorage.setItem('fynance-controle', c);
-  const [gastos, todosGanhos, movs, membros, empresas, contas, pagamentos, repasses, dividas, canais, negociacoes, orcamentos, metas, bens, saldos, regras_categoria, recorrentes_ocultos] = await Promise.all([db.todos('gastos', c, '*,transacoes(descricao,pagador,instituicao)'), db.todos('ganhos', c), db.todos('movimentos', c), db.membros(c), db.empresas(c), db.contas(c), db.pagamentos(c), db.repasses(c), db.todos('dividas', c, '*', {}, 'criado_em'), db.canais(c), db.todos('negociacoes', c), db.tabela('orcamentos', c), db.tabela('metas', c), db.tabela('bens', c), db.saldos(c), db.tabela('regras_categoria', c), db.tabela('recorrentes_ocultos', c)]);
+  const [gastos, todosGanhos, movs, membros, empresas, contas, pagamentos, repasses, dividas, canais, negociacoes, orcamentos, metas, bens, saldos, regras_categoria, recorrentes_ocultos, ligacoes] = await Promise.all([db.todos('gastos', c, '*,transacoes(descricao,pagador,instituicao)'), db.todos('ganhos', c), db.todos('movimentos', c), db.membros(c), db.empresas(c), db.contas(c), db.pagamentos(c), db.repasses(c), db.todos('dividas', c, '*', {}, 'criado_em'), db.canais(c), db.todos('negociacoes', c), db.tabela('orcamentos', c), db.tabela('metas', c), db.tabela('bens', c), db.saldos(c), db.tabela('regras_categoria', c), db.tabela('recorrentes_ocultos', c), db.tabela('ligacoes_banco', c)]);
   if (E.atual?.id !== c) return;
   // Gasto ligado ao banco herda a conta de lá.
   for (const g of gastos) { g.pagador ||= g.transacoes?.pagador; g.instituicao ||= g.transacoes?.instituicao; }
@@ -121,7 +123,7 @@ async function carregar() {
   const parcelados = parcelar(gastos), porId = {};
   for (const g of parcelados) if (g.parcela) (porId[g.id] ||= []).push(g);
   const emMeses = movs.flatMap((m) => (m.detalhado && m.natureza === 'gasto' && porId[m.id] ? porId[m.id].map((g) => ({ ...m, data: g.data, valor: g.valor_total, parcela: g.parcela })) : [m]));
-  Object.assign(E, { empresas, contas, pagamentos, repasses, dividas, canais, negociacoes, orcamentos, metas, bens, saldos, regras_categoria, recorrentes_ocultos, nomes: apelidos(gastos), gastos, parcelados, ganhos, movs: aplicarRegras(emMeses, regras_categoria), membros, papel: membros.find((m) => m.user_id === E.usuario.id)?.papel });
+  Object.assign(E, { empresas, contas, pagamentos, repasses, dividas, canais, negociacoes, orcamentos, metas, bens, saldos, regras_categoria, recorrentes_ocultos, ligacoes, nomes: apelidos(gastos), gastos, parcelados, ganhos, movs: aplicarRegras(emMeses, regras_categoria), membros, papel: membros.find((m) => m.user_id === E.usuario.id)?.papel });
   E.transacoes = movs.some((m) => m.conferir) && podeEditar(E.papel) ? (await db.todos('transacoes', c, '*', { conferir: true })).filter((t) => t.conferir) : [];
   E.sugestoes = podeEditar(E.papel) ? await db.sugerirRepasses(c) : [];
 }
@@ -461,11 +463,12 @@ function painelDryver() {
       campo('Senha do Dryver', 'senha', { type: 'password', required: true, autocomplete: 'section-dryver current-password' }), enviarBtn('Conectar e coletar')));
 }
 
+const outroDia = (iso, n) => new Date(Date.parse(iso) + n * 86400000).toISOString().slice(0, 10);
 function telaImportar() {
   const andamento = h('p', { class: 'fraco', role: 'status' });
   const nomes = h('span', { class: 'fraco' }, 'OFX ou CSV do banco, ou pacote do Fynance (.json)');
   pintarColeta();
-  return [cabecalho('Importar'), painelDryver(), painelColeta, h('section', { class: 'painel estreito' },
+  return [cabecalho('Importar'), painelBancos(E, pecas()), painelDryver(), painelColeta, h('section', { class: 'painel estreito' },
     h('p', { class: 'fraco' }, 'Aceita OFX e CSV de extrato ou fatura de qualquer banco, e o pacote de importação do Fynance. Repetir o mesmo arquivo não duplica nada.'),
     formulario(async (d, f) => {
       const arquivos = [...f.elements.arquivo.files], dono = d.dono?.trim() || null, instituicao = d.instituicao.trim(); let novas = 0, repetidos = 0;
@@ -476,7 +479,7 @@ function telaImportar() {
         else {
           const nubank = !ofx && ehNubank(texto), doBanco = nubank ? 'Nubank' : instituicao, lidas = (nubank ? lerNubank(texto, d.titular) : ofx ? lerOFX(texto, d.titular) : lerCSVBanco(texto, d.titular, d.tipo === 'fatura')).map((t) => ({ ...t, pagador: dono, instituicao: doBanco }));
           if (!doBanco) throw new Error('Informe de qual banco é o arquivo.');
-          const datas = lidas.map((t) => t.data).sort(), limpas = semRepetidos(lidas, await db.transacoesEntre(E.atual.id, datas[0], datas.at(-1))); repetidos += lidas.length - limpas.length; p = { transacoes: limpas };
+          const datas = lidas.map((t) => t.data).sort(), limpas = semRepetidos(lidas, await db.transacoesEntre(E.atual.id, outroDia(datas[0], -FOLGA), outroDia(datas.at(-1), FOLGA))); repetidos += lidas.length - limpas.length; p = { transacoes: limpas };
         }
         for (const [t, linhas] of Object.entries(p)) novas += await db.importar(t, E.atual.id, linhas, (n, de) => { andamento.textContent = `${a.name}: ${t} ${n} de ${de}`; });
       }

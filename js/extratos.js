@@ -54,9 +54,18 @@ export function lerCSVBanco(texto, titular = '', fatura = false) {
 }
 
 // O mesmo lançamento pode já ter entrado por outro tipo de arquivo, com outro identificador. Conta os iguais e tira só essa quantidade.
-const formato = (id) => /^(ofx|csv)\|/.exec(id)?.[1] || 'outro';
+const formato = (id) => /^(ofx|csv|pluggy)\|/.exec(id)?.[1] || 'outro';
+// A coleta direta do banco pode datar a compra um ou dois dias antes ou depois do arquivo.
+export const FOLGA = 2;
+const distancia = (a, b) => Math.abs(Date.parse(a) - Date.parse(b)) / 86400000;
 export function semRepetidos(novas, existentes) {
-  const chave = (t) => `${t.origem}|${t.data}|${Number(t.valor).toFixed(2)}|${t.pagador || ''}|${t.instituicao || ''}`, tem = new Map();
-  for (const t of existentes) { const k = chave(t), l = tem.get(k) || []; l.push(formato(t.id_externo)); tem.set(k, l); }
-  return novas.filter((t) => { const l = tem.get(chave(t)), i = l ? l.findIndex((f) => f !== formato(t.id_externo)) : -1; if (i < 0) return true; l.splice(i, 1); return false; });
+  const chave = (t) => `${t.origem}|${Number(t.valor).toFixed(2)}|${t.pagador || ''}|${t.instituicao || ''}`, tem = new Map();
+  for (const t of existentes) { const k = chave(t), l = tem.get(k) || []; l.push({ data: t.data, formato: formato(t.id_externo) }); tem.set(k, l); }
+  const repetida = (t, folga) => {
+    const l = tem.get(chave(t)) || [], f = formato(t.id_externo); let melhor = -1;
+    l.forEach((x, i) => { const d = distancia(x.data, t.data); if (x.formato !== f && d <= (x.formato === 'pluggy' ? folga : 0) && (melhor < 0 || d < distancia(l[melhor].data, t.data))) melhor = i; });
+    if (melhor < 0) return false; l.splice(melhor, 1); return true;
+  };
+  // Primeiro os do mesmo dia, para um vizinho não tomar o lugar deles.
+  return novas.filter((t) => !repetida(t, 0)).filter((t) => !repetida(t, FOLGA));
 }
