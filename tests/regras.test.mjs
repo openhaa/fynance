@@ -11,6 +11,12 @@ test('fatura Nubank separa compras iguais', () => {
 });
 test('arquivo desconhecido é recusado', () => { a.throws(() => lerNubank('a,b\n1,2')); a.throws(() => lerPacote('{}')); });
 test('ganho de terceiro conta', () => a.equal(classificar('Transferência Recebida - Empresa X', 100, 'Maria Exemplo')[0], 'ganho'));
+test('empresa da pessoa é conta própria', () => {
+  const t = 'Maria Exemplo; Exemplo Soluções em TI';
+  for (const [d, v] of [['Transferência enviada pelo Pix - EXEMPLO SOLUCOES EM TI - 00.000.000/0001-00', -10], ['Pix recebido: Exemplo Solucoes em Ti', 10], ['Transferência Recebida - MARIA EXEMPLO', 10]]) a.deepEqual(classificar(d, v, t), ['ignorar', 'Entre contas próprias']);
+  a.equal(classificar('Transferência Recebida - Empresa X', 100, t)[0], 'ganho'); a.equal(classificar('Transferência Recebida - Empresa X', 100, 'Maria Exemplo; ')[0], 'ganho');
+  a.equal(classificar('Compra no débito - Exemplo Soluções em TI', -10, t)[0], 'gasto');
+});
 test('futuro fica fora do gasto do mês', () => {
   const r = resumo([{ natureza: 'gasto', data: '2026-12-10', valor: 10, categoria: 'A', detalhado: true }, { natureza: 'gasto', data: '2026-12-30', valor: 5, categoria: 'A', detalhado: true }, { natureza: 'ganho', data: '2026-12-01', valor: 50 }], '2026-12', '2026-12-24');
   a.deepEqual([r.gastos, r.aPagar, r.ganhos], [10, 5, 50]);
