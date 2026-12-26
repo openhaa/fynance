@@ -74,10 +74,14 @@ test('regra de categoria vale só para o genérico', () => {
   const s = semDetalhe(r, [{ local: 'Padaria Boa', categoria: 'Restaurante', valor_total: 9 }], HOJE); assert.deepEqual(s.map((x) => [x.nome, x.categoria, x.sugestao]), [['Posto São José', 'Transporte', null], ['Padaria Boa', null, 'Restaurante']]);
 });
 test('o que falta em cada lançamento do banco', () => {
-  assert.deepEqual(faltando({ local: 'Barbearia' }), ['o que foi', 'categoria', 'subcategoria', 'tipo de custo']); assert.deepEqual(faltando({ local: 'X', descricao: ' ', categoria: 'Outros', tipo_custo: 'Fixo' }, false), ['o que foi']);
+  assert.deepEqual(faltando({ local: 'Barbearia' }), ['o que foi', 'categoria', 'subcategoria', 'tipo de custo']); assert.deepEqual(faltando({ local: 'X', descricao: ' ', categoria: 'Outros', tipo: 'Fixo' }, false), ['o que foi']);
   const pix = 'Transferência enviada pelo Pix - 11.222.333 FULANO DE TAL - 11.222.333/0001-81 - BANCO', movs = [{ ...banco('2026-03-01', 25, pix), id: 'a' }, { ...banco('2026-03-02', 30, pix), id: 'b' }, { ...banco('2026-03-02', 9, 'Repetido'), id: 'c', conferir: true }];
   const [l, ...resto] = semDetalhe(movs, [], HOJE); assert.equal(resto.length, 0); assert.equal(l.nome, 'Fulano de Tal'); assert.deepEqual(l.movs.map((m) => m.id), ['b', 'a']); assert.equal(l.total, 55);
   assert.equal(semDetalhe(movs, [], HOJE, {}, '0000', new Set(['a']))[0].vezes, 1);
+  assert.deepEqual(faltando({ local: 'Fulano', tipo: 'Fixo' }, true, true), ['o que foi', 'categoria']);
+  const veio = ['Transferência Recebida - Fulana Exemplo - •••.111.222-•• - BANCO Agência: 1 Conta: 2-3', 'Transferência recebida pelo Pix - FULANA EXEMPLO - •••.111.222-•• - BANCO Agência: 1 Conta: 2-3'].map((d, i) => ({ ...banco(`2026-03-0${i + 1}`, 10, d), id: `v${i}`, natureza: 'ganho' }));
+  assert.equal(semDetalhe(veio, [], HOJE).length, 0); assert.deepEqual(semDetalhe(veio, [], HOJE, {}, '0000', new Set(), 'ganho').map((x) => [x.texto, x.vezes, x.total]), [['fulana exemplo', 2, 20]]);
+  assert.equal(classificacaoDoLocal('fulana', [{ local: 'Fulana', data: '2026-01-01', categoria: 'Família', valor: 5 }]).categoria, 'Família');
   const c = (data, categoria, valor_total, subcategoria) => ({ local: 'Fulano', data, categoria, valor_total, subcategoria });
   assert.equal(classificacaoDoLocal('FULANO', [c('2026-01-01', 'Saúde', 60, 'Exame'), c('2026-02-01', 'Saúde', 60, 'Consulta'), c('2026-03-01', 'Outros', 5)]).subcategoria, 'Consulta'); assert.equal(classificacaoDoLocal('Fulano', [c('2026-01-01', 'Saúde', 5), c('2026-01-01', 'Outros', 5)]), null);
 });

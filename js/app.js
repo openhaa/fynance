@@ -127,7 +127,7 @@ async function carregar() {
   Object.assign(E, { empresas, contas, pagamentos, repasses, dividas, canais, negociacoes, orcamentos, metas, bens, saldos, regras_categoria, recorrentes_ocultos, ligacoes, nomes: apelidos(gastos), gastos, parcelados, ganhos, movs: aplicarRegras(emMeses, regras_categoria), membros, papel: membros.find((m) => m.user_id === E.usuario.id)?.papel });
   // O que a pessoa retirou por dúvida sai de todas as listas da tela Conferir.
   const semLigacao = new Set(movs.filter((m) => !m.detalhado).map((m) => m.id)), edita = podeEditar(E.papel);
-  E.duvidas = edita ? (await db.todos('transacoes', c, 'id,data,descricao,valor', { motivo: DUVIDA })).filter((t) => semLigacao.has(t.id)) : [];
+  E.duvidas = edita ? (await db.todos('transacoes', c, 'id,data,descricao,valor,tipo', { motivo: DUVIDA })).filter((t) => semLigacao.has(t.id)) : [];
   const fora = new Set(E.duvidas.map((t) => t.id));
   E.transacoes = movs.some((m) => m.conferir) && edita ? (await db.todos('transacoes', c, '*', { conferir: true })).filter((t) => t.conferir && !fora.has(t.id)) : [];
   E.sugestoes = edita ? (await db.sugerirRepasses(c)).filter((s) => !fora.has(s.compra_id)) : [];
@@ -374,15 +374,15 @@ function telaRepasses() {
 
 const botaoDuvida = (movs) => h('button', { type: 'button', onclick: (ev) => tentar(async () => { await retirar(movs); await recarregar(); avisar('Retirado da conferência. O valor continua na soma.'); }, ev.target) }, DUVIDA);
 function telaConferir() {
-  return [cabecalho('Conferir'), sugestoes('d-item-conferir', unicos(E.gastos, 'descricao')), ...telaRepasses(), E.transacoes.length > 0 && h('h2', {}, 'Possíveis repetidos'), E.transacoes.length > 0 && h('p', { class: 'explica' }, 'Estes lançamentos da fatura ou do extrato podem ser uma compra que você já detalhou. Até você confirmar, os dois valores entram na soma. Escolha a certa para não contar em dobro.'),
+  return [cabecalho('Conferir'), sugestoes('d-item-conferir', unicos(E.gastos, 'descricao')), sugestoes('d-ganho-conferir', unicos(E.ganhos.filter((g) => !['dryver', 'desconto'].includes(g.fonte)), 'descricao')), ...telaRepasses(), E.transacoes.length > 0 && h('h2', {}, 'Possíveis repetidos'), E.transacoes.length > 0 && h('p', { class: 'explica' }, 'Estes lançamentos da fatura ou do extrato podem ser uma compra que você já detalhou. Até você confirmar, os dois valores entram na soma. Escolha a certa para não contar em dobro.'),
     h('ul', { class: 'conferencias' }, E.transacoes.map((t) => {
       const tabela = t.tipo === 'ganho' ? 'ganhos' : 'gastos';
       // Compra dividida: quem procura a cobrança é cada parte, não os itens.
       const partes = tabela === 'gastos' ? E.pagamentos.filter((p) => !['Dinheiro', 'Vale'].includes(p.forma)).flatMap((p) => { const g = E.gastos.find((x) => x.compra === p.compra); return g ? [{ id: p.id, transacao_id: p.transacao_id, data: g.data, local: `${g.local} (${[p.forma, p.instituicao].filter(Boolean).join(' ')})`, descricao: 'parte do pagamento', valor: p.valor }] : []; }) : [], daParte = new Set(partes.map((p) => p.id));
       const grupos = Object.fromEntries(candidatos(t, [...E[tabela].filter((g) => !g.compra), ...partes]).map((g) => [g.ids[0] + g.ids.length, { ids: g.ids,
         rotulo: `${dataBR(g.data)} · ${g.local} · ${g.ids.length > 1 ? `${g.ids.length} itens` : g.descricao} · ${reais(g.total)}` }]));
-      const s = escolha('Corresponde a', 'g', [['', 'Nenhuma: é outra compra'], ...Object.entries(grupos).map(([k, g]) => [k, g.rotulo])]);
-      const mov = t.tipo === 'gasto' && E.movs.find((m) => !m.detalhado && m.id === t.id), f = mov && ficha(E, mov);
+      const s = escolha('Corresponde a', 'g', [['', t.tipo === 'ganho' ? 'Nenhum: é outro ganho' : 'Nenhuma: é outra compra'], ...Object.entries(grupos).map(([k, g]) => [k, g.rotulo])]);
+      const mov = E.movs.find((m) => !m.detalhado && m.id === t.id), f = mov && ficha(E, mov);
       // Os campos só valem quando é outra compra: a que já existe tem os dados dela.
       if (f) $('select', s).addEventListener('change', (ev) => { f.el.hidden = Boolean(ev.target.value); });
       return h('li', { class: 'painel' }, h('div', { class: 'banco' }, h('span', { class: 'meio' }, t.descricao, h('small', {}, dataBR(t.data))), h('span', { class: 'valor' }, reais(t.valor))), s, f && f.el,

@@ -45,5 +45,8 @@ export const subcategorias = (categoria, gastos) => lembrar(gastos, `>${semAcent
   const padrao = Object.keys(CATEGORIAS).find((c) => igual(c, categoria));
   return juntar(padrao ? CATEGORIAS[padrao] : [], gastos.filter((g) => igual(g.categoria, categoria)).map((g) => g.subcategoria));
 });
+// Ganhos têm só categoria, sem subcategoria. O nome que a pessoa já usa vale antes do sugerido.
+const DE_GANHOS = lista('Salário|Benefício|Serviços prestados|Aluguel recebido|Venda|Família|Presente|Reembolso|Restituição de imposto|FGTS|Empréstimo|Cashback|Rendimentos|Outros');
+export const categoriasGanhos = (ganhos) => lembrar(ganhos, 'ganhos', () => juntar(ganhos.map((g) => g.categoria), DE_GANHOS));
 // Lista "Categoria > Subcategoria" enviada para a leitura de notas.
 export const caminhos = (gastos) => categorias(gastos).flatMap((c) => [c, ...subcategorias(c, gastos).map((s) => `${c} > ${s}`)]);

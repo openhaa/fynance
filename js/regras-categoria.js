@@ -13,25 +13,27 @@ export function aplicarRegras(movs, regras) {
 // O texto da regra é o nome limpo do banco, para valer nas próximas faturas.
 export const textoRegra = (local) => semAcento(nomeLocal(local)).trim().slice(0, 120);
 
-// O que falta em uma compra, na ordem em que os campos aparecem.
-export const faltando = (v, temSubcategoria = true) => [[v.local, 'local'], [v.descricao, 'o que foi'], [v.categoria, 'categoria'], [v.subcategoria || !temSubcategoria, 'subcategoria'], [v.tipo_custo, 'tipo de custo']].filter(([x]) => !String(x || '').trim()).map(([, nome]) => nome);
+const vazios = (campos) => campos.filter(([x]) => !String(x || '').trim()).map(([, nome]) => nome);
+// O que falta em uma compra ou em um ganho, na ordem em que os campos aparecem.
+export const faltando = (v, temSubcategoria = true, ganho = false) => ganho ? vazios([[v.local, 'de quem veio'], [v.descricao, 'o que foi'], [v.categoria, 'categoria'], [v.tipo, 'tipo de ganho']]) : vazios([[v.local, 'local'], [v.descricao, 'o que foi'], [v.categoria, 'categoria'], [v.subcategoria || !temSubcategoria, 'subcategoria'], [v.tipo, 'tipo de custo']]);
 
 // Como a pessoa costuma classificar um lugar: a categoria com pelo menos 60% do valor, no lançamento mais recente dela.
 export function classificacaoDoLocal(local, gastos) {
+  const quanto = (g) => Number(g.valor_total ?? g.valor);
   const n = semAcento(local).trim(), daqui = gastos.filter((g) => semAcento(g.local).trim() === n), votos = {}; let total = 0;
-  for (const g of daqui) { votos[g.categoria] = (votos[g.categoria] || 0) + Number(g.valor_total); total += Number(g.valor_total); }
+  for (const g of daqui) { votos[g.categoria] = (votos[g.categoria] || 0) + quanto(g); total += quanto(g); }
   const [melhor] = Object.entries(votos).sort((a, b) => b[1] - a[1]);
   if (!melhor || melhor[1] < total * 0.6) return null;
   return daqui.filter((g) => g.categoria === melhor[0]).reduce((a, g) => (g.data > a.data ? g : a));
 }
 
 // Lugares que só existem na fatura ou no extrato, do que mais pesa para o que menos pesa. "fora" são os lançamentos tratados em outra parte da tela.
-export function semDetalhe(movs, gastos, hoje, nomes = {}, desde = '0000', fora = new Set()) {
-  const r = new Map();
+export function semDetalhe(movs, gastos, hoje, nomes = {}, desde = '0000', fora = new Set(), natureza = 'gasto') {
+  const r = new Map(), ganho = natureza === 'ganho';
   for (const m of movs) {
-    if (m.detalhado || m.natureza !== 'gasto' || m.conferir || m.data > hoje || m.data < desde || fora.has(m.id)) continue;
-    const texto = textoRegra(m.local); if (texto.length < 3) continue;
-    const g = r.get(texto) || { texto, nome: lugar(m, nomes), categoria: m.regra || m.categoria !== 'Sem detalhe' ? m.categoria : null, total: 0, movs: [] }; g.total += Number(m.valor); g.movs.push(m); r.set(texto, g);
+    if (m.detalhado || m.natureza !== natureza || m.conferir || m.data > hoje || m.data < desde || fora.has(m.id)) continue;
+    const nome = lugar(m, nomes), texto = ganho ? semAcento(nome) : textoRegra(m.local); if (texto.length < 3) continue; // no ganho, o texto do banco traz conta e documento de quem mandou
+    const g = r.get(texto) || { texto, nome, categoria: m.regra || m.categoria !== 'Sem detalhe' ? m.categoria : null, total: 0, movs: [] }; g.total += Number(m.valor); g.movs.push(m); r.set(texto, g);
   }
   const memo = new Map(), porLocal = gastos.reduce((t, g) => { const k = semAcento(g.local).trim(); if (t.has(k)) t.get(k).push(g); else t.set(k, [g]); return t; }, new Map());
   const sugerir = (nome) => { const k = semAcento(nome).trim(); if (!memo.has(k)) memo.set(k, classificacaoDoLocal(nome, porLocal.get(k) || [])?.categoria || null); return memo.get(k); };

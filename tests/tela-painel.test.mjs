@@ -12,6 +12,7 @@ const encher = () => {
     se(1, (x) => g(x, 'Imobiliária', 'Aluguel', 1500, 'Moradia', 'Fixo')); se(1, (x) => g(x, 'Energia', 'Conta de luz', 180 + (i % 4) * 25, 'Moradia', 'Fixo'));
     for (const x of [1, 6, 11, 16, 21, 26]) { se(x, (y) => g(y, 'Mercado Azul', 'Compras', 120 + ((i * 37 + x * 13) % 90), 'Alimentação')); se(x, (y) => g(y, 'Posto Sul', 'Gasolina', 60 + ((i * 11 + x) % 40), 'Transporte')); }
     se(1, (x) => t(x, 'NETFLIX.COM', i > 0 ? 44.9 : 59.9)); se(1, (x) => t(x, 'BAR DO ZE', 70 + i * 3)); se(1, (x) => t(x, 'POSTO SUL', 90)); se(1, (x) => t(x, 'FARMACIA LUZ', 35 + (i % 5) * 20));
+    if (i < 3) T.transacoes.push({ id: `dora${i}`, controle_id: c, origem: 'extrato', data: d(1), descricao: `Transferência ${i % 2 ? 'Recebida - Dora Exemplo' : 'recebida pelo Pix - DORA EXEMPLO'} - •••.111.222-•• - BANCO Agência: 1 Conta: 2-3`, valor: 30 - i * 10 || 5, tipo: 'ganho', conferir: false, pagador: 'Caio', instituicao: 'Nubank' });
   }
 };
 const fotos = async (p, nome) => { if (!pasta) return; for (const t of ['claro', 'escuro']) for (const w of [390, 1200]) { await p.setViewportSize({ width: w, height: 800 }); await p.evaluate((x) => TEMA.definir(x), t); await p.waitForTimeout(150); await p.screenshot({ path: `${pasta}/${nome}-${t}-${w}.png`, fullPage: true }); } await p.setViewportSize({ width: 1200, height: 800 }); };
@@ -36,6 +37,17 @@ const completar = async (p) => {
   // Gasto já detalhado em que só falta a subcategoria.
   await p.getByText(/^Gastos sem subcategoria/).click(); await p.getByLabel('Subcategoria de Gasolina').selectOption('Combustível'); await p.waitForFunction(() => T.gastos.filter((x) => x.descricao === 'Gasolina').every((x) => x.subcategoria === 'Combustível'));
 };
+// Ganhos do extrato: as grafias da mesma pessoa ficam juntas, sem subcategoria e sem criar regra.
+const completarGanhos = async (p) => {
+  const li = p.locator('.categorizar li').filter({ hasText: 'Dora Exemplo' }).first(), regras = await p.evaluate(() => T.regras_categoria.length), da = () => p.evaluate(() => T.ganhos.filter((g) => /^dora exemplo$/i.test(g.local)));
+  await li.getByText('Falta informar: o que foi, categoria e tipo de ganho').waitFor(); await li.getByText('3 vezes').waitFor(); await li.getByRole('button', { name: 'Completar Dora Exemplo' }).click();
+  await li.getByLabel('Vale para').selectOption({ index: 2 }); assert.equal(await li.getByLabel('Subcategoria').count(), 0); await li.getByLabel('O que foi').fill('Ajuda nas contas'); await li.getByRole('button', { name: 'Salvar' }).click(); await p.getByText('Falta informar: categoria e tipo de ganho.').waitFor(); assert.equal((await da()).length, 0);
+  await li.getByLabel('Categoria').selectOption('Família'); await li.getByLabel('Tipo de ganho').selectOption('Variável'); await li.getByText('Tudo informado').waitFor(); await semRolagem(p, 'Completar ganho'); await fotos(p, 'completar-ganho');
+  await li.getByRole('button', { name: 'Salvar' }).click(); await p.getByText('Lançamento completo.').waitFor(); const [g] = await da(); assert.deepEqual([g.descricao, g.categoria, g.tipo_ganho, g.valor, 'subcategoria' in g], ['Ajuda nas contas', 'Família', 'Variável', 30, false]); assert.ok(g.transacao_id.startsWith('dora'));
+  await li.getByRole('button', { name: 'Completar Dora Exemplo' }).click(); await li.getByLabel('Vale para').selectOption({ index: 2 }); await li.getByRole('button', { name: 'Não sei o que é' }).click(); await p.getByText('Retirados por dúvida (1)').click(); await p.getByText('R$ 20,00 recebidos').waitFor(); await p.getByRole('button', { name: /^Voltar Transfer/ }).click();
+  await p.getByText('Retirados por dúvida').waitFor({ state: 'detached' }); await li.getByRole('button', { name: 'Completar Dora Exemplo' }).click(); await li.getByLabel('Vale para').selectOption('todos'); await li.getByRole('button', { name: /^Usar Família, ganho variável/ }).click(); await li.getByLabel('O que foi').fill('Ajuda nas contas'); await li.getByRole('button', { name: 'Salvar' }).click(); await p.getByText('2 lançamentos completos.').waitFor();
+  assert.equal((await da()).length, 3); assert.equal(await p.evaluate(() => T.regras_categoria.length), regras); assert.equal(await p.locator('.categorizar li').filter({ hasText: 'Dora Exemplo' }).count(), 0);
+};
 try {
   const [p, e] = await abrir('dono', 1200); await p.evaluate(encher); p.setDefaultTimeout(8000);
   await aba(p, 'Pessoas'); await p.evaluate(() => { T.bens.push(); }); await aba(p, 'Plano');
@@ -53,10 +65,10 @@ try {
   await p.getByRole('button', { name: /Alimentação/ }).first().click(); await p.getByRole('heading', { name: 'Gastos', exact: true }).waitFor(); assert.equal(await p.locator('[name=f-categoria]').inputValue(), 'Alimentação'); assert.equal(await p.getByText('Gasolina').count(), 0); await semRolagem(p, 'Gastos'); await fotos(p, 'filtros');
   await p.getByRole('button', { name: 'Limpar filtros' }).click(); await p.getByText('Gasolina').first().waitFor();
 
-  await aba(p, 'Conferir'); await p.getByRole('heading', { name: 'Lançamentos incompletos' }).waitFor(); await semRolagem(p, 'Conferir'); await fotos(p, 'categorias');
+  await aba(p, 'Conferir'); await p.getByRole('heading', { name: 'Gastos incompletos' }).waitFor(); await semRolagem(p, 'Conferir'); await fotos(p, 'categorias');
   await p.getByRole('button', { name: /^Aceitar 1 sugestão/ }).click(); await p.waitForFunction(() => T.regras_categoria.some((r) => r.categoria === 'Transporte'));
   await p.getByLabel(/^Categoria de Bar do Ze/i).selectOption('Diversão'); await p.getByText('Regras salvas (2)').waitFor(); assert.equal(await p.getByLabel(/^Categoria de Bar do Ze/i).inputValue(), 'Diversão');
-  await completar(p);
+  await completar(p); await completarGanhos(p);
 
   await aba(p, 'Orçamento'); await p.getByRole('button', { name: 'Ver sugestões' }).click(); await p.getByLabel('Limite de Alimentação').fill('100'); await p.getByRole('button', { name: 'Usar estes limites' }).click(); await p.getByText('Passou do limite').first().waitFor(); assert.ok(await p.evaluate(() => T.orcamentos.length >= 3)); await semRolagem(p, 'Orçamento'); await fotos(p, 'orcamento');
   await aba(p, 'Recorrentes'); await p.getByRole('heading', { name: /Assinaturas/ }).waitFor(); await p.getByText('Subiu de R$ 44,90 para R$ 59,90').waitFor(); await semRolagem(p, 'Recorrentes'); await fotos(p, 'recorrentes');

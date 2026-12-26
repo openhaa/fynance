@@ -26,40 +26,50 @@ function secaoSubcategorias(E, pecas) {
     lista.length > limite && h('button', { onclick: () => { E.limiteSubcategorias = limite + 30; pecas.desenhar(); } }, `Mostrar mais (${lista.length - limite})`));
 }
 
-export function secaoCategorias(E, pecas) {
+// A mesma lista serve a gastos e a ganhos. Regra de categoria só existe para gasto.
+function secaoIncompletos(E, pecas, natureza) {
+  const ganho = natureza === 'ganho', aberto = ganho ? 'completandoGanho' : 'completando', quantos = ganho ? 'limiteGanhos' : 'limiteCategorias';
   const { tentar, recarregar, avisar, desenhar } = pecas, hoje = hojeISO(), desde = E.categorizarTudo ? '0000' : `${Number(hoje.slice(0, 4)) - 1}${hoje.slice(4)}`;
-  const fora = new Set([...E.duvidas.map((t) => t.id), ...E.sugestoes.map((s) => s.compra_id)]), lista = semDetalhe(E.movs, E.gastos, hoje, E.nomes, desde, fora), ops = categorias([...E.gastos, ...E.regras_categoria]);
-  const limite = E.limiteCategorias || 15, visiveis = lista.slice(0, limite), prontas = lista.filter((l) => l.sugestao), total = lista.reduce((s, l) => s + l.total, 0);
+  const fora = new Set([...E.duvidas.map((t) => t.id), ...E.sugestoes.map((s) => (ganho ? s.transferencia_id : s.compra_id))]), lista = semDetalhe(E.movs, ganho ? E.ganhos : E.gastos, hoje, ganho ? {} : E.nomes, desde, fora, natureza), ops = categorias([...E.gastos, ...E.regras_categoria]);
+  const limite = E[quantos] || 15, visiveis = lista.slice(0, limite), prontas = ganho ? [] : lista.filter((l) => l.sugestao), total = lista.reduce((s, l) => s + l.total, 0);
   const gravarRegras = (linhas) => db.gravar('regras_categoria', linhas.map((l) => ({ controle_id: E.atual.id, ...l })), 'controle_id,texto');
   const salvar = async (linhas) => { await gravarRegras(linhas); await recarregar(); avisar(linhas.length === 1 ? `Categoria salva: ${linhas[0].categoria}.` : `${linhas.length} lugares com categoria.`); };
   const seletor = (l) => { const s = h('select', { 'aria-label': `Categoria de ${l.nome}`, onchange: () => s.value && tentar(() => salvar([{ texto: l.texto, categoria: s.value }]), s) }, h('option', { value: '' }, 'Escolha'), (l.categoria && !ops.includes(l.categoria) ? [l.categoria, ...ops] : ops).map((c) => h('option', { value: c }, c))); s.value = l.categoria || ''; return s; };
 
   // Aberto, mostra cada lançamento do lugar e todos os campos. A pessoa diz se vale para um ou para todos.
   const abertura = (l) => {
-    const f = ficha(E, l.movs[0], l.texto), varios = l.movs.length > 1;
-    const vale = varios && h('select', {}, h('option', { value: '' }, 'Escolha'), h('option', { value: 'todos' }, `Todos os ${l.movs.length} lançamentos e a categoria das próximas faturas`), l.movs.map((m) => h('option', { value: m.id }, `Só ${dataBR(m.data)}, ${reais(m.valor)}`)));
+    const f = ficha(E, l.movs[0], `${natureza}|${l.texto}`), varios = l.movs.length > 1;
+    const vale = varios && h('select', {}, h('option', { value: '' }, 'Escolha'), h('option', { value: 'todos' }, `Todos os ${l.movs.length} lançamentos${ganho ? '' : ' e a categoria das próximas faturas'}`), l.movs.map((m) => h('option', { value: m.id }, `Só ${dataBR(m.data)}, ${reais(m.valor)}`)));
     const escolhidos = () => { if (!varios) return l.movs; if (!vale.value) throw new Error('Escolha para quais lançamentos vale.'); return vale.value === 'todos' ? l.movs : l.movs.filter((m) => m.id === vale.value); };
     return h('div', { class: 'aberta' }, h('p', { class: 'fraco' }, `No banco: ${l.movs[0].local}${varios ? '' : `, ${dataBR(l.movs[0].data)}`}`), varios && h('label', {}, 'Vale para', vale), f.el,
       h('div', { class: 'acoes' }, h('button', { class: 'forte', onclick: (ev) => tentar(async () => {
         const movs = escolhidos(); await f.salvar(movs);
-        if (varios && vale.value === 'todos') await gravarRegras([{ texto: l.texto, categoria: f.dados.categoria }]);
-        E.completando = null; await recarregar(); avisar(movs.length === 1 ? 'Lançamento completo.' : `${movs.length} lançamentos completos.`);
-      }, ev.target) }, 'Salvar'), h('button', { onclick: (ev) => tentar(async () => { await retirar(escolhidos()); E.completando = null; await recarregar(); avisar('Retirado da conferência. O valor continua na soma.'); }, ev.target) }, DUVIDA)));
+        if (!ganho && varios && vale.value === 'todos') await gravarRegras([{ texto: l.texto, categoria: f.dados.categoria }]);
+        E[aberto] = null; await recarregar(); avisar(movs.length === 1 ? 'Lançamento completo.' : `${movs.length} lançamentos completos.`);
+      }, ev.target) }, 'Salvar'), h('button', { onclick: (ev) => tentar(async () => { await retirar(escolhidos()); E[aberto] = null; await recarregar(); avisar('Retirado da conferência. O valor continua na soma.'); }, ev.target) }, DUVIDA)));
   };
   const linha = (l) => {
-    const aberta = E.completando === l.texto;
-    return h('li', {}, h('span', { class: 'meio' }, l.nome, h('small', {}, h('span', {}, vezes(l.vezes)), h('span', {}, reais(l.total)), semAcento(l.nome) !== l.texto && h('span', {}, `no banco: ${l.texto}`)),
-      !aberta && h('small', { class: 'falta' }, frase(faltas(E, { local: l.nome, categoria: l.categoria }))),
-      !aberta && l.sugestao && h('button', { class: 'link', 'aria-label': `Usar ${l.sugestao} em ${l.nome}`, onclick: (ev) => tentar(() => salvar([{ texto: l.texto, categoria: l.sugestao }]), ev.target) }, `Usar ${l.sugestao}`)),
-    !aberta && seletor(l), h('button', { 'data-foco': `completar-${l.movs[0].id}`, 'aria-expanded': String(aberta), 'aria-label': `${aberta ? 'Fechar' : 'Completar'} ${l.nome}`, onclick: () => { E.completando = aberta ? null : l.texto; desenhar(); } }, aberta ? 'Fechar' : 'Completar'), aberta && abertura(l));
+    const aberta = E[aberto] === l.texto;
+    return h('li', {}, h('span', { class: 'meio' }, l.nome, h('small', {}, h('span', {}, vezes(l.vezes)), h('span', {}, reais(l.total)), !ganho && semAcento(l.nome) !== l.texto && h('span', {}, `no banco: ${l.texto}`)),
+      !aberta && h('small', { class: 'falta' }, frase(faltas(E, { local: l.nome, categoria: l.categoria }, ganho))),
+      !ganho && !aberta && l.sugestao && h('button', { class: 'link', 'aria-label': `Usar ${l.sugestao} em ${l.nome}`, onclick: (ev) => tentar(() => salvar([{ texto: l.texto, categoria: l.sugestao }]), ev.target) }, `Usar ${l.sugestao}`)),
+    !ganho && !aberta && seletor(l), h('button', { 'data-foco': `completar-${l.movs[0].id}`, 'aria-expanded': String(aberta), 'aria-label': `${aberta ? 'Fechar' : 'Completar'} ${l.nome}`, onclick: () => { E[aberto] = aberta ? null : l.texto; desenhar(); } }, aberta ? 'Fechar' : 'Completar'), aberta && abertura(l));
   };
-  return [h('section', { class: 'painel categorizar' }, h('h2', {}, 'Lançamentos incompletos'),
-    h('p', { class: 'fraco' }, lista.length ? `${lista.length} lugares somam ${reais(total)}${E.categorizarTudo ? '' : ' nos últimos 12 meses'}. Vieram da fatura ou do extrato sem os dados da compra. A categoria escolhida na lista vale para o passado e para as próximas faturas; em Completar, você informa o resto.` : 'Tudo que veio da fatura ou do extrato já está completo.'),
+  const quando = E.categorizarTudo ? '' : ' nos últimos 12 meses';
+  return h('section', { class: 'painel categorizar' }, h('h2', {}, ganho ? 'Ganhos incompletos' : 'Gastos incompletos'),
+    h('p', { class: 'fraco' }, !lista.length ? (ganho ? `Tudo que entrou na conta${quando} já está completo.` : `Tudo que veio da fatura ou do extrato${quando} já está completo.`)
+      : ganho ? `${lista.length} ${lista.length === 1 ? 'origem soma' : 'origens somam'} ${reais(total)}${quando}. Entraram na conta sem os dados do ganho.`
+        : `${lista.length} ${lista.length === 1 ? 'lugar soma' : 'lugares somam'} ${reais(total)}${quando}. Vieram da fatura ou do extrato sem os dados da compra. A categoria escolhida na lista vale para o passado e para as próximas faturas; em Completar, você informa o resto.`),
     prontas.length > 0 && h('button', { class: 'forte', onclick: (ev) => tentar(() => salvar(prontas.map((l) => ({ texto: l.texto, categoria: l.sugestao }))), ev.target) }, `Aceitar ${prontas.length} ${prontas.length === 1 ? 'sugestão' : 'sugestões'} de categoria`),
     lista.length > 0 && h('ul', { class: 'lista' }, visiveis.map(linha)),
-    h('div', { class: 'acoes' }, lista.length > limite && h('button', { onclick: () => { E.limiteCategorias = limite + 30; desenhar(); } }, `Mostrar mais (${lista.length - limite})`), !E.categorizarTudo && h('button', { class: 'link', onclick: () => { E.categorizarTudo = true; desenhar(); } }, 'Incluir anos anteriores'))),
+    h('div', { class: 'acoes' }, lista.length > limite && h('button', { onclick: () => { E[quantos] = limite + 30; desenhar(); } }, `Mostrar mais (${lista.length - limite})`), !E.categorizarTudo && h('button', { class: 'link', onclick: () => { E.categorizarTudo = true; desenhar(); } }, 'Incluir anos anteriores')));
+}
+
+export function secaoCategorias(E, pecas) {
+  const { tentar, recarregar } = pecas;
+  return [secaoIncompletos(E, pecas, 'gasto'), secaoIncompletos(E, pecas, 'ganho'),
   secaoSubcategorias(E, pecas),
-  E.duvidas.length > 0 && h('details', { class: 'painel categorizar' }, h('summary', {}, `Retirados por dúvida (${E.duvidas.length})`), h('p', { class: 'fraco' }, 'Continuam na soma dos gastos, sem detalhe.'), h('ul', { class: 'lista' }, E.duvidas.map((t) => h('li', {}, h('span', { class: 'meio' }, t.descricao, h('small', {}, h('span', {}, dataBR(t.data)), h('span', {}, reais(t.valor)))),
+  E.duvidas.length > 0 && h('details', { class: 'painel categorizar' }, h('summary', {}, `Retirados por dúvida (${E.duvidas.length})`), h('p', { class: 'fraco' }, 'Continuam na soma, sem detalhe.'), h('ul', { class: 'lista' }, E.duvidas.map((t) => h('li', {}, h('span', { class: 'meio' }, t.descricao, h('small', {}, h('span', {}, dataBR(t.data)), h('span', {}, `${reais(t.valor)}${t.tipo === 'ganho' ? ' recebidos' : ''}`))),
     h('button', { 'aria-label': `Voltar ${t.descricao}`, onclick: (ev) => tentar(async () => { await voltar(t.id); await recarregar(); }, ev.target) }, 'Voltar'))))),
   E.regras_categoria.length > 0 && h('details', { class: 'painel dividas' }, h('summary', {}, `Regras salvas (${E.regras_categoria.length})`), h('ul', { class: 'lista' }, [...E.regras_categoria].sort((a, b) => a.texto.localeCompare(b.texto)).map((r) => h('li', {}, h('span', { class: 'meio' }, r.texto, h('small', {}, r.categoria)), botaoIcone('fechar', `Apagar regra ${r.texto}`, (ev) => tentar(async () => { await db.apagarOnde('regras_categoria', { controle_id: E.atual.id, texto: r.texto }); await recarregar(); }, ev.currentTarget))))))].filter(Boolean);
 }
