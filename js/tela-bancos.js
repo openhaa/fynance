@@ -1,6 +1,6 @@
 // Painel "Bancos" em Importar e a coleta automática ao abrir o site. As chaves ficam no Supabase; aqui só chega o que o banco devolveu.
 import * as db from './dados.js';
-import { precisaColetar, traduzirBanco } from './bancos.js';
+import { casarTransferencias, precisaColetar, traduzirBanco } from './bancos.js';
 import { h, icone } from './ui.js';
 import { reais } from './regras.js';
 
@@ -16,11 +16,13 @@ async function coletar(E) {
     for (const l of ligacoes) await db.gravarColeta(l.id, { erro: e.message }).catch(() => {});
     throw e;
   }
-  let novas = 0; const falhas = [];
+  let novas = 0; const falhas = [], lidos = new Map();
+  for (const b of r.bancos) { const l = ligacoes.find((x) => x.id === b.ligacao); if (l && !b.erro) lidos.set(b.ligacao, traduzirBanco(b, l, hojeSP())); }
+  casarTransferencias([...lidos.values()]);
   for (const b of r.bancos) {
     const l = ligacoes.find((x) => x.id === b.ligacao); if (!l) continue;
     if (b.erro) falhas.push(`${l.instituicao}: ${b.erro}`);
-    novas += await db.gravarColeta(l.id, b.erro ? { erro: b.erro } : traduzirBanco(b, l, hojeSP()));
+    novas += await db.gravarColeta(l.id, b.erro ? { erro: b.erro } : lidos.get(l.id));
   }
   if (novas) await db.rpc('cruzar', { controle });
   return { novas, falhas };

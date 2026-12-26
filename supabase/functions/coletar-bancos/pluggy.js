@@ -21,7 +21,7 @@ export async function entrar(clientId, clientSecret, buscar = fetch) {
 // A data vem em UTC. Meia-noite em ponto é só o dia, sem hora; o resto passa para o horário de São Paulo.
 export const dia = (iso) => (/T00:00:00(\.0+)?Z$/.test(iso) || iso.length === 10 ? iso.slice(0, 10) : new Date(Date.parse(iso) - 3 * 3600_000).toISOString().slice(0, 10));
 
-const CAMPOS = (t) => ({ id: t.id, data: dia(t.date), descricao: String(t.description || t.descriptionRaw || 'Sem descrição').slice(0, 300), valor: Number(t.amountInAccountCurrency ?? t.amount), moeda: t.amountInAccountCurrency == null ? t.currencyCode : 'BRL', tipo: t.type,
+const CAMPOS = (t) => ({ id: t.id, data: dia(t.date), descricao: String(t.description || t.descriptionRaw || 'Sem descrição').slice(0, 300), valor: Number(t.amountInAccountCurrency ?? t.amount), moeda: t.amountInAccountCurrency == null ? t.currencyCode : 'BRL', tipo: t.type, pendente: t.status === 'PENDING', propria: /^same person transfer/i.test(t.category || ''),
   parcela: t.creditCardMetadata?.installmentNumber || null, parcelas: t.creditCardMetadata?.totalInstallments || null });
 
 // Uma conexão: contas, saldo, limite e lançamentos desde a data pedida.
