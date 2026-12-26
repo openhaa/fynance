@@ -2,7 +2,7 @@ import test from 'node:test'; import assert from 'node:assert/strict';
 import { calorMeses, fluxo, janelaPainel, mediana, painel, revisaoSemana, ritmo } from '../js/painel.js';
 import { recorrentes } from '../js/recorrentes.js';
 import { meta, orcamento, patrimonio, plano, quitacao, sugerirOrcamento } from '../js/planejar.js';
-import { aplicarRegras, classificacaoDoLocal, faltando, semDetalhe, textoRegra } from '../js/regras-categoria.js';
+import { aplicarRegras, classificacaoDoLocal, faltando, jaAnotados, repartirPagamento, semDetalhe, textoRegra } from '../js/regras-categoria.js';
 import { decodificar, lerCSVBanco, lerOFX, semRepetidos } from '../js/extratos.js';
 const HOJE = '2026-03-15'; let n = 0;
 const g = (data, valor, x = {}) => ({ id: `m${n++}`, natureza: 'gasto', data, valor, local: 'Mercado', descricao: 'Compra', categoria: 'Alimentação', detalhado: true, ...x });
@@ -105,4 +105,22 @@ test('CSV de outros bancos', () => {
 test('o mesmo lançamento vindo de outro arquivo não entra de novo', () => {
   const novas = lerOFX(ofx('<STMTTRN><DTPOSTED>20260302<TRNAMT>-45.90<FITID>A4<MEMO>Padaria</STMTTRN>')), jaTem = [{ origem: 'extrato', data: '2026-03-02', valor: '45.90', id_externo: 'uuid-1' }];
   assert.equal(semRepetidos(novas, jaTem).length, 3); assert.equal(semRepetidos(novas, novas).length, 4);
+});
+
+test('separa um pagamento só com os itens que fecham o valor', () => {
+  const outros = [100, 95, 150]; // imposto deste ano, imposto do ano passado, multa
+  assert.deepEqual(repartirPagamento(1100, 1000, outros), [0]);
+  assert.deepEqual(repartirPagamento(1250, 1000, outros), [0, 2]);
+  assert.deepEqual(repartirPagamento(1245, 1000, outros), [1, 2]);
+  assert.deepEqual(repartirPagamento(1000, 1000, outros), []);
+  assert.equal(repartirPagamento(1111, 1000, outros), null);
+  assert.equal(repartirPagamento(1100, 1000, [100, 60, 40]), null, 'dois jeitos de fechar não valem');
+  assert.equal(repartirPagamento(900, 1000, outros), null);
+  assert.deepEqual(repartirPagamento(0.3, 0.1, [0.2]), [0]);
+});
+test('o item já anotado é achado uma vez, e nunca o de outra pessoa', () => {
+  const g = (id, data, extra) => ({ id, data, local: 'Imobiliária', valor_total: 1000, fonte: 'planilha', ...extra }), m = (id, data, valor = 1100) => ({ id, data, valor, pagador: 'Bia', instituicao: 'Itaú' });
+  const r = jaAnotados([m('b', '2026-02-07', 1000), m('a', '2026-02-07', 1245), m('c', '2026-01-08')], [g('1', '2025-12-15'), g('2', '2026-01-15')], 'imobiliaria', 1000);
+  assert.deepEqual([...r].map(([k, x]) => [k, x.id]), [['c', '1'], ['a', '2']]);
+  assert.equal(jaAnotados([m('a', '2026-01-08')], [g('1', '2026-01-05', { pagador: 'Caio' }), g('2', '2026-01-05', { transacao_id: 'x' }), g('3', '2026-01-05', { a_pagar: true })], 'Imobiliária', 1000).size, 0);
 });
