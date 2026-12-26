@@ -17,6 +17,10 @@ test('empresa da pessoa é conta própria', () => {
   a.equal(classificar('Transferência Recebida - Empresa X', 100, t)[0], 'ganho'); a.equal(classificar('Transferência Recebida - Empresa X', 100, 'Maria Exemplo; ')[0], 'ganho');
   a.equal(classificar('Compra no débito - Exemplo Soluções em TI', -10, t)[0], 'gasto');
 });
+test('dívida renegociada e saldo anterior não contam de novo', () => {
+  a.deepEqual(['Saldo em atraso', 'Valor pendente do mês anterior', 'Renegociação de pendências (27/Agosto) - 1/2', 'Efetivação de Acordo (11/Março) - 2/24', 'Resgate de empréstimo'].map((d) => classificar(d, -10)[0]), Array(5).fill('ignorar'));
+  a.equal(classificar('Resgate de empréstimo', -10)[1], 'Pagamento de empréstimo'); a.equal(classificar('Juros de atraso', -10)[0], 'gasto');
+});
 test('futuro fica fora do gasto do mês', () => {
   const r = resumo([{ natureza: 'gasto', data: '2026-12-10', valor: 10, categoria: 'A', detalhado: true }, { natureza: 'gasto', data: '2026-12-30', valor: 5, categoria: 'A', detalhado: true }, { natureza: 'ganho', data: '2026-12-01', valor: 50 }], '2026-12', '2026-12-24');
   a.deepEqual([r.gastos, r.aPagar, r.ganhos], [10, 5, 50]);
