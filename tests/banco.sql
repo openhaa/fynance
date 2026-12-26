@@ -24,6 +24,7 @@ grant usage on schema auth, public to authenticated, anon;
 \i banco/018-planejar.sql
 \i banco/019-acordo-varias-dividas.sql
 \i banco/020-coletar-bancos.sql
+\i banco/021-convidados.sql
 create function pg_temp.igual(o text, a anyelement, b anyelement) returns void language plpgsql as $$
 begin if a is distinct from b then raise exception 'FALHOU %: % <> %', o, a, b; end if; raise notice 'ok %', o; end $$;
 create function pg_temp.falha(o text, q text) returns void language plpgsql as $$
@@ -328,7 +329,20 @@ select pg_temp.falha('admin liga um banco pelo site', $$insert into public.ligac
 select pg_temp.falha('admin troca a conexão', $$update public.ligacoes_banco set item_id = gen_random_uuid()$$);
 select pg_temp.sou(2); select pg_temp.igual('lançador não vê ligações', (select count(*) from public.ligacoes_banco), 0::bigint); select pg_temp.falha('lançador grava coleta', $$select pg_temp.coleta('[]')$$);
 select pg_temp.sou(5); select pg_temp.falha('estranho grava coleta', $$select pg_temp.coleta('[]')$$);
+-- Convidados: o convite só é conferido pelo servidor, e a IA tem limite por pessoa.
+select pg_temp.falha('pessoa comum confere convite', $$select public.conferir_convite('x')$$);
+select pg_temp.falha('pessoa lê o uso da IA', $$select * from private.uso_ia$$);
+select pg_temp.igual('foto cabe no limite', public.contar_ia('foto', 8), true); select pg_temp.igual('mais fotos cabem', public.contar_ia('foto', 32), true);
+select pg_temp.igual('passou do limite', public.contar_ia('foto', 1), false); select pg_temp.igual('pergunta conta à parte', public.contar_ia('pergunta', 1), true);
+select pg_temp.falha('uso negativo', $$select public.contar_ia('foto', -5)$$); select pg_temp.falha('uso inventado', $$select public.contar_ia('outro', 1)$$);
+select pg_temp.sou(1); select public.contar_ia('foto', 100); select pg_temp.igual('gestor não tem limite', public.contar_ia('foto', 100), true);
+create temp table c1 as select public.criar_convite() v; grant all on c1 to service_role;
+reset role; grant usage on schema public to service_role; grant execute on all functions in schema pg_temp to service_role; set role service_role;
+select pg_temp.igual('convite inventado', public.conferir_convite('x'), false);
+select pg_temp.igual('convite vale cinco vezes', (select count(*) from generate_series(1, 7) n where public.conferir_convite((select v from c1) || left(n::text, 0))), 5::bigint);
 reset role; set role anon;
+select pg_temp.falha('anônimo confere convite', $$select public.conferir_convite('x')$$);
+select pg_temp.falha('anônimo usa a IA', $$select public.contar_ia('foto', 1)$$);
 select pg_temp.falha('anônimo lê ligações', $$select * from public.ligacoes_banco$$);
 select pg_temp.falha('anônimo grava coleta', $$select public.gravar_coleta(gen_random_uuid(), '{}')$$);
 select pg_temp.falha('anônimo lê dívidas', $$select * from public.dividas$$);

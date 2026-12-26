@@ -1,6 +1,7 @@
 // Lê notas por foto ou PDF e deixa a pessoa conferir antes de salvar.
 import * as db from './dados.js';
 import { h, icone } from './ui.js';
+import { simples } from './preferencias.js';
 import { reais, numero, hojeISO, dataBR, podeEditar } from './regras.js';
 import { campoCategoria } from './campo-categoria.js';
 import { campoPagamento } from './campo-pagador.js';
@@ -207,7 +208,7 @@ export function abrirNota(E, d) {
         nomes.replaceChildren(...opcoesNome(nota.empresa, primeiro, nota.lido).filter((o) => o !== n).map((o) => h('button', { type: 'button', onclick: () => usarNome(o) }, `Usar “${o}”`))); };
       const primeiro = nota.local, compra = h('div', { class: 'dentro-nota' });
       nota.pagou = campoPagamento(E, nota, () => nota.quita?.total ?? (soma(nota.itens) || 0), () => { Object.assign(nota, nota.pagou.valor()); parcelas.hidden = nota.a_pagar || nota.pagou.dividido(); });
-      const pagou = nota.pagou.el, mostrarPagou = () => { pagou.hidden = nota.a_pagar && !nota.quita; nota.pagou.conferir(); };
+      const pagou = simples() ? h('details', { class: 'mais-detalhes' }, h('summary', {}, 'Quem pagou (opcional)'), nota.pagou.el) : nota.pagou.el, mostrarPagou = () => { pagou.hidden = nota.a_pagar && !nota.quita; nota.pagou.conferir(); };
       const quitar = (i) => { nota.quita = i === '' ? null : nota.quitacoes[i]; compra.hidden = Boolean(nota.quita); mostrarPagou(); somar(); };
       const situacao = h('select', { onchange: (ev) => { nota.a_pagar = ev.target.value === 'pagar'; mostrarParcelas(); } }, h('option', { value: 'paga' }, 'Paga'), h('option', { value: 'pagar' }, 'A pagar'));
       situacao.value = nota.a_pagar ? 'pagar' : 'paga';

@@ -265,3 +265,26 @@ textarea{width:100%;padding:12px;font:inherit;color:inherit;border:1px solid var
 .conversa{display:grid;gap:12px}.conversa:empty{display:none}.conversa .pergunta{justify-self:end;max-width:85%;padding:10px 14px;border-radius:12px;background:var(--uva)}.conversa .resposta{max-width:65ch;white-space:pre-line}
 @media(min-width:600px){.cartoes-numero{grid-template-columns:repeat(4,minmax(0,1fr))}.numero b{font-size:1.5rem}}
 @media(min-width:960px){.duas.iguais{grid-template-columns:repeat(2,minmax(0,1fr))}main>.painel+.painel,main>.duas+.painel,main>.cartoes-numero+.painel{margin-top:20px}.calor button{min-width:0}}
+
+/* Modo simples, ajuda e primeiros passos */
+.letra-grande{font-size:118.75%}
+.cabecalho h1{flex:1 1 calc(100% - 60px)}.cabecalho>.ajuda{order:0;flex:none;padding:0}.ajuda{border:0;background:none;color:var(--roxo-texto)}.topo-janela h2{flex:1}.topo-janela .ajuda{color:var(--roxo-texto)}
+.mais-detalhes{border-top:1px solid var(--linha)}.mais-detalhes[open]>.pilha{padding-top:8px}
+.modos{display:grid;gap:12px}.modos button{display:grid;justify-items:start;gap:4px;padding:16px;text-align:left;font-weight:400}.modos b{font-size:1.125rem}.modos span{color:var(--fraco);font-size:.9375rem}.modos [aria-pressed=true]{border-color:var(--roxo-marca);background:var(--uva)}.modos [aria-pressed=true] span{color:var(--texto)}
+.passos-ajuda{list-style:decimal;padding-left:1.4em;display:grid;gap:8px;margin:4px 0 12px}.passos-ajuda li::marker{color:var(--roxo-texto);font-weight:600}
+.funcoes li>.icone{color:var(--roxo-texto)}.funcoes .meio .link{min-height:28px}.funcoes .marcar{font-size:.875rem;color:var(--fraco)}
+.comeco ul{display:grid;gap:8px;margin:16px 0}.comeco li button{width:100%;min-height:64px;padding:10px 14px;justify-content:flex-start;gap:14px;text-align:left;font-weight:400}.comeco li .meio{flex:1;min-width:0}.comeco li button:disabled{opacity:1;background:none}.comeco .feita b{color:var(--fraco)}.comeco .sinal{margin:0}.comeco .acoes{justify-content:space-between}.comeco+.painel.mes{margin-top:16px}
+a.botao.centro{justify-content:center}
+
+/* Explicação animada */
+.guia{position:fixed;inset:0;width:100vw;max-width:none;height:100dvh;max-height:none;margin:0;border:0;border-radius:0;background:none;overflow:hidden}.guia[open]{animation:surgir .25s ease both}.guia::backdrop{background:none}@keyframes surgir{from{opacity:0}}
+.guia-veu{position:absolute;inset:0;background:#06050CB8;backdrop-filter:blur(2px);transition:clip-path .45s var(--curva)}
+.guia-aro{position:absolute;border:2px solid var(--verde-marca);border-radius:14px;pointer-events:none;transition:left .45s var(--curva),top .45s var(--curva),width .45s var(--curva),height .45s var(--curva)}
+.guia-aro::after{content:"";position:absolute;inset:-2px;border:2px solid var(--verde-marca);border-radius:14px;animation:pulsar 1.8s ease-out infinite}@keyframes pulsar{from{opacity:.8;transform:none}to{opacity:0;transform:scale(1.05,1.18)}}
+.guia-balao{position:absolute;display:grid;gap:12px;padding:16px;border:1px solid var(--linha-forte);border-radius:16px;background:var(--elevado-2);color:var(--texto);transition:left .45s var(--curva),top .45s var(--curva)}.guia-balao.entra>:not(.guia-seta){animation:trocar .35s .1s var(--curva) both}@keyframes trocar{from{opacity:0;transform:translateY(8px)}}
+.guia-topo{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:-8px 0}.guia-balao h2{margin-bottom:4px}.guia-balao p{text-wrap:pretty}.guia-botoes{display:flex;gap:12px;justify-content:flex-end}.guia-botoes .forte{min-width:112px}
+.guia-seta{position:absolute;left:var(--x);width:14px;height:14px;background:var(--elevado-2);border:1px solid var(--linha-forte);border-width:1px 0 0 1px;transform:rotate(45deg)}[data-lado=baixo] .guia-seta{top:-8px}[data-lado=cima] .guia-seta{bottom:-8px;transform:rotate(225deg)}[data-lado=direita] .guia-seta{left:-8px;top:calc(50% - 7px);transform:rotate(-45deg)}
+.guia-exemplo{position:absolute;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 12px;border:1px solid var(--verde-marca);border-radius:var(--r-controle);background:var(--elevado);color:var(--texto);animation:preencher .5s var(--curva) both}.guia-exemplo span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.guia-exemplo .icone{color:var(--verde)}@keyframes preencher{from{opacity:0;clip-path:inset(0 100% 0 0)}to{opacity:1;clip-path:inset(0)}}
+@media(min-width:600px){.modos{grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch}.modos button{align-content:start}}
+@media(min-width:960px){.cabecalho h1{flex:0 1 auto}.cabecalho>.ajuda{margin-right:auto}.painel.mes.so-saldo{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){.guia *,.guia-aro::after{animation:none!important;transition:none!important}}

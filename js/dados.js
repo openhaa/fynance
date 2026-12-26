@@ -28,6 +28,7 @@ export const entrar = (email, password) => ok(sb.auth.signInWithPassword({ email
 export const cadastrar = (email, password) => ok(sb.auth.signUp({ email, password, options: { emailRedirectTo: volta() } }));
 export const recuperar = (email) => ok(sb.auth.resetPasswordForEmail(email, { redirectTo: volta() }));
 export const trocarSenha = (password) => ok(sb.auth.updateUser({ password }));
+export const guardarPreferencias = (fynance) => ok(sb.auth.updateUser({ data: { fynance } }));
 export const sair = () => ok(sb.auth.signOut());
 export const aoMudar = (f) => sb.auth.onAuthStateChange((ev) => f(ev));
 
@@ -57,6 +58,7 @@ export const perguntar = (corpo) => funcao('perguntar', corpo);
 export const coletarBancos = (controle) => funcao('coletar-bancos', { controle });
 export const gravarColeta = (ligacao, dados) => rpc('gravar_coleta', { ligacao, dados });
 export const lerNota = (corpo) => funcao('ler-nota', corpo);
+export const criarConta = (corpo) => funcao('criar-conta', corpo);
 export const lerQR = (corpo) => funcao('ler-qr', corpo);
 export const inserir = (t, linha) => ok(sb.from(t).insert(linha));
 async function umaLinha(p) { if (!(await ok(p)).length) throw new Error('Seu acesso não permite esta ação.'); }

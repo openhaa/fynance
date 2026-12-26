@@ -1,15 +1,17 @@
 // Aba Resumo: saldo do mês, doze meses de ganhos e gastos, categorias e últimos lançamentos.
 import { h, icone, barra, nomeMes, somaMes } from './ui.js';
+import { simples } from './preferencias.js';
 import { reais, dataBR, hojeISO, resumo, porMes, podeLancar, podeEditar, contasAPagar, diasAte, prazo, atrasos } from './regras.js';
 
 let memo = {}, fimGrafico = null;
 const meses = (movs, hoje) => { if (memo.movs !== movs) memo = { movs, r: porMes(movs, hoje) }; return memo.r; };
 const curto = (n) => n.toLocaleString('pt-BR', { notation: 'compact', maximumFractionDigits: 1 });
 
-export function telaResumo(E, { cabecalho, seletorMes, editar, irPara, mudarMes, pagar }) {
+export function telaResumo(E, { cabecalho, seletorMes, editar, irPara, mudarMes, pagar, primeiros }) {
   const hoje = hojeISO(), mes = E.mes || hoje.slice(0, 7), lancar = podeLancar(E.papel);
+  if (!E.movs.length && primeiros) return [cabecalho('Resumo'), primeiros];
   if (!E.movs.length) return [cabecalho('Resumo'), h('div', { class: 'vazio' }, h('h2', {}, 'Este controle ainda está vazio'),
-    h('p', {}, podeEditar(E.papel) ? 'Importe o arquivo do Fynance ou o extrato do banco, ou comece lançando uma compra.' : 'Os lançamentos aparecem aqui assim que alguém registrar o primeiro.'),
+    h('p', {}, podeEditar(E.papel) ? 'Importe o extrato do banco ou comece lançando uma compra.' : 'Os lançamentos aparecem aqui assim que alguém registrar o primeiro.'),
     h('div', { class: 'acoes' }, podeEditar(E.papel) && h('button', { class: 'forte', onclick: () => irPara('importar') }, icone('importar'), 'Importar arquivo'), lancar && h('button', { onclick: () => editar('gastos') }, icone('mais'), 'Lançar gasto')))];
 
   const r = resumo(E.movs, mes, hoje), saldo = r.ganhos - r.gastos, antes = somaMes(mes, -1);
@@ -21,8 +23,8 @@ export function telaResumo(E, { cabecalho, seletorMes, editar, irPara, mudarMes,
   const ultimos = E.movs.filter((m) => !m.a_pagar && m.data.startsWith(mes) && m.data <= hoje).sort((a, b) => b.data.localeCompare(a.data)).slice(0, 7);
 
   return [
-    cabecalho('Resumo', seletorMes(mes), lancar && h('button', { class: 'forte so-largo', onclick: () => editar('gastos') }, icone('mais'), 'Lançar gasto')),
-    h('section', { class: 'painel mes', 'aria-label': `Resumo de ${nomeMes(mes)}` },
+    cabecalho('Resumo', seletorMes(mes), lancar && h('button', { class: 'forte so-largo', onclick: () => editar('gastos') }, icone('mais'), 'Lançar gasto')), primeiros,
+    h('section', { class: `painel mes${simples() ? ' so-saldo' : ''}`, 'aria-label': `Resumo de ${nomeMes(mes)}` },
       h('div', { class: 'conta' },
         h('p', { class: 'saldo' }, 'Saldo do mês', h('b', { class: saldo < 0 ? 'alerta' : null }, reais(saldo))),
         h('dl', {},
@@ -30,7 +32,7 @@ export function telaResumo(E, { cabecalho, seletorMes, editar, irPara, mudarMes,
           h('div', {}, h('dt', { class: 'chave gastos' }, 'Gastos'), h('dd', {}, reais(r.gastos))),
           h('div', {}, h('dt', {}, 'A pagar no mês'), h('dd', {}, reais(r.aPagar)))),
         anterior > 0 && r.gastos > 0 && h('p', { class: 'fraco' }, `Gastos: ${reais(Math.abs(dif))} ${dif >= 0 ? 'a mais' : 'a menos'} que ${parcial ? `até ${Number(hoje.slice(8))} de` : 'em'} ${nomeMes(antes, { month: 'long' })}`)),
-      grafico(meses(E.movs, hoje), mes, hoje, mudarMes)),
+      !simples() && grafico(meses(E.movs, hoje), mes, hoje, mudarMes)),
     E.transacoes.length > 0 && h('button', { class: 'aviso-conferir', onclick: () => irPara('conferir') }, icone('conferir'), h('span', {}, `${E.transacoes.length} ${E.transacoes.length === 1 ? 'lançamento pode' : 'lançamentos podem'} estar contando em dobro`), h('span', { class: 'ir' }, 'Conferir', icone('depois'))),
     contas.length > 0 && h('section', { class: 'painel contas' }, h('h2', {}, 'Contas a pagar'),
       atraso.abertas.length > 0 && h('p', { class: 'alerta' }, `Em atraso: ${reais(atraso.totalAberto)} em ${atraso.abertas.length} ${atraso.abertas.length === 1 ? 'conta' : 'contas'}`),
@@ -48,7 +50,7 @@ export function telaResumo(E, { cabecalho, seletorMes, editar, irPara, mudarMes,
         ? h('ul', { class: 'lista' }, ultimos.map((m) => h('li', {}, h('span', { class: 'meio' }, m.descricao, h('small', {}, dataBR(m.data).slice(0, 5), m.detalhado && h('span', {}, m.parcela ? `${m.local} · parcela ${m.parcela}` : m.local))),
           h('span', { class: `valor${m.natureza === 'ganho' ? ' verde' : ''}` }, `${m.natureza === 'ganho' ? '+ ' : ''}${reais(m.valor)}`))))
         : h('p', { class: 'fraco' }, 'Nada lançado neste mês.'),
-      ultimos.length > 0 && h('button', { class: 'link', onclick: () => irPara('gastos') }, 'Ver todos os gastos')))];
+      ultimos.length > 0 && h('button', { class: 'link', onclick: () => irPara('gastos') }, 'Ver todos os gastos')))].filter(Boolean);
 }
 
 // Doze meses, um par de barras por mês, com o topo inclinado das barras do logo. Tocar em um mês abre esse mês.

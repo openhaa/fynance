@@ -13,8 +13,12 @@ import { classificacao, linhaSubcategoria, precisaSub, secaoCategorias } from '.
 import { janelaPerguntar } from './perguntar.js';
 import { DUVIDA, ficha, retirar } from './completar.js';
 import { aplicarRegras } from './regras-categoria.js';
-import { categorias } from './categorias.js';
+import { categorias, categoriasGanhos } from './categorias.js';
 import { apelidos } from './metricas.js';
+import { carregarPreferencias, mudarPreferencias, preferencias, simples } from './preferencias.js';
+import { rever, talvezGuiar, temGuia } from './guia.js';
+import { GUIA_DA_JANELA } from './guia-textos.js';
+import { boasVindas, primeirosPassos, telaAjuda, telasDoMenu } from './tela-ajuda.js';
 import { decodificar, FOLGA, lerCSVBanco, lerOFX, semRepetidos } from './extratos.js';
 import { coletarSozinha, painelBancos } from './tela-bancos.js';
 import { abrirNota, notaPendente } from './tela-nota.js';
@@ -70,12 +74,15 @@ function guardarConvite() {
   if (m) { localStorage.setItem(CHAVE_CONVITE, m[1]); history.replaceState(null, '', location.pathname); }
 }
 function telaEntrada(modo = localStorage.getItem(CHAVE_CONVITE) ? 'criar' : 'entrar') {
-  const criar = modo === 'criar', esqueci = modo === 'esqueci';
+  const criar = modo === 'criar', esqueci = modo === 'esqueci', convite = localStorage.getItem(CHAVE_CONVITE);
+  const mostrar = h('input', { type: 'checkbox', onchange: () => { $('[name=senha]').type = mostrar.checked ? 'text' : 'password'; } });
   porta(esqueci ? 'Recuperar a senha' : criar ? 'Criar conta' : 'Entrar',
-    localStorage.getItem(CHAVE_CONVITE) ? 'Você recebeu um convite. Crie sua conta ou entre para aceitar.' : esqueci ? 'Enviamos um link para você criar uma senha nova.' : 'Controle financeiro item a item.',
+    convite ? (criar ? 'Você recebeu um convite. Escreva o seu e-mail e invente uma senha: é só isso.' : 'Você recebeu um convite. Entre com a sua conta para aceitar.') : esqueci ? 'Enviamos um link para você criar uma senha nova.' : 'Controle financeiro item a item.',
     formulario(async (d) => {
       if (esqueci) { await db.recuperar(d.email); avisar('Se houver conta com este e-mail, o link chega em instantes.'); return; }
-      if (criar) {
+      // O link do convite já prova que a pessoa foi chamada: a conta fica pronta na hora, sem e-mail de confirmação.
+      if (criar && convite) { await db.criarConta({ convite, email: d.email.trim(), senha: d.senha }); await db.entrar(d.email.trim(), d.senha); }
+      else if (criar) {
         const r = await db.cadastrar(d.email, d.senha);
         if (!r.session) { avisar('Enviamos um link para confirmar o seu e-mail.'); telaEntrada('entrar'); return; }
       } else await db.entrar(d.email, d.senha);
@@ -83,6 +90,8 @@ function telaEntrada(modo = localStorage.getItem(CHAVE_CONVITE) ? 'criar' : 'ent
     },
     campo('E-mail', 'email', { type: 'email', required: true, autocomplete: 'email' }),
     !esqueci && campo(criar ? 'Senha (10 caracteres ou mais)' : 'Senha', 'senha', { type: 'password', required: true, minlength: criar ? 10 : 1, autocomplete: criar ? 'new-password' : 'current-password' }),
+    !esqueci && h('label', { class: 'marcar' }, mostrar, 'Mostrar a senha'),
+    criar && convite && h('p', { class: 'fraco' }, 'Confira se o e-mail está certo. Você vai usar os dois para entrar.'),
     enviarBtn(esqueci ? 'Enviar link' : criar ? 'Criar conta' : 'Entrar')),
     h('div', { class: 'acoes trocas' },
       h('button', { class: 'link', onclick: () => telaEntrada(criar || esqueci ? 'entrar' : 'criar') }, criar || esqueci ? 'Já tenho conta' : 'Criar conta'),
@@ -98,6 +107,7 @@ function telaNovaSenha() {
 async function abrir() {
   E.usuario = await db.sessao();
   if (!E.usuario) return telaEntrada();
+  carregarPreferencias(E.usuario);
   E.acesso = await db.rpc('iniciar');
   const convite = localStorage.getItem(CHAVE_CONVITE);
   if (convite) {
@@ -108,6 +118,8 @@ async function abrir() {
   E.atual = E.controles.find((c) => c.id === localStorage.getItem('fynance-controle')) || E.controles[0] || null;
   if (E.atual) await carregar();
   desenhar();
+  // Quem já usa o Fynance no próprio controle continua com tudo; quem chega agora começa no simples.
+  if (E.atual && !preferencias().modo) { if (E.papel === 'dono' && E.movs.length) mudarPreferencias({ modo: 'completo' }); else boasVindas(pecas()); talvezGuiar(E.aba); }
   coletarSozinha(E, pecas());
 }
 async function carregar() {
@@ -142,7 +154,7 @@ async function recarregar() { app.setAttribute('aria-busy', 'true'); try { await
 
 // ---------- telas ----------
 const pecas = () => ({ cabecalho, seletorMes, irPara, desenhar, abrirJanela, fechar: () => janela.close(), formulario, campo, escolha, enviarBtn, avisar, tentar, recarregar, perguntar: () => janelaPerguntar(E, { abrirJanela, formulario, enviarBtn }) });
-const ABAS = { resumo: ['Resumo', () => telaResumo(E, { cabecalho, seletorMes, editar, irPara, mudarMes, pagar })], painel: ['Painel', () => telaPainel(E, pecas())], gastos: ['Gastos', () => telaLista('gastos')], ganhos: ['Ganhos', () => telaLista('ganhos')], metricas: ['Métricas', () => telaMetricas(E, { cabecalho, desenhar, abrirJanela })], orcamento: ['Orçamento', () => telaOrcamento(E, pecas())], recorrentes: ['Recorrentes', () => telaRecorrentes(E, pecas())], plano: ['Plano', () => telaPlano(E, pecas())], dividas: ['Dívidas', () => telaDividas(E, { cabecalho, abrirDivida, negociar })], conferir: ['Conferir', telaConferir], importar: ['Importar', telaImportar], pessoas: ['Pessoas', telaPessoas] };
+const ABAS = { resumo: ['Resumo', () => telaResumo(E, { cabecalho, seletorMes, editar, irPara, mudarMes, pagar, primeiros: primeirosPassos(E, { editar, irPara, desenhar }) })], painel: ['Painel', () => telaPainel(E, pecas())], gastos: ['Gastos', () => telaLista('gastos')], ganhos: ['Ganhos', () => telaLista('ganhos')], metricas: ['Métricas', () => telaMetricas(E, { cabecalho, desenhar, abrirJanela })], orcamento: ['Orçamento', () => telaOrcamento(E, pecas())], recorrentes: ['Recorrentes', () => telaRecorrentes(E, pecas())], plano: ['Plano', () => telaPlano(E, pecas())], dividas: ['Dívidas', () => telaDividas(E, { cabecalho, abrirDivida, negociar })], conferir: ['Conferir', telaConferir], importar: ['Importar', telaImportar], pessoas: ['Pessoas', telaPessoas], ajuda: ['Ajuda', () => telaAjuda(E, pecas(), ABAS)] };
 function desenhar() {
   if (!E.atual) {
     porta(E.acesso.pode_criar ? 'Crie seu primeiro controle' : 'Falta um convite',
@@ -150,8 +162,8 @@ function desenhar() {
       E.acesso.pode_criar && formNovoControle(), h('button', { class: 'link', onclick: sair }, 'Sair'));
     return;
   }
-  const visiveis = Object.keys(ABAS).filter((a) => podeEditar(E.papel) || !['importar', 'conferir'].includes(a));
-  if (!visiveis.includes(E.aba)) E.aba = 'resumo';
+  if (!ABAS[E.aba] || (!podeEditar(E.papel) && ['importar', 'conferir'].includes(E.aba))) E.aba = 'resumo';
+  const basico = simples(), visiveis = telasDoMenu(Object.keys(ABAS), E.papel, paraConferir() > 0);
   const sel = h('select', { 'aria-label': 'Controle', onchange: (ev) => {
     if (ev.target.value === '+') { ev.target.value = E.atual.id; abrirJanela('Novo controle', formNovoControle()); return; }
     E.atual = E.controles.find((c) => c.id === ev.target.value); E.limite = 60; tentar(recarregar);
@@ -159,11 +171,11 @@ function desenhar() {
   sel.value = E.atual.id;
   const foco = document.activeElement?.dataset?.foco, item = (a, extra) => h('button', { class: extra ? 'extra' : null, 'data-foco': `aba-${a}`, 'aria-current': a === E.aba ? 'page' : null, onclick: () => irPara(a) },
     icone(a), h('span', {}, ABAS[a][0]), a === 'conferir' && paraConferir() > 0 && h('span', { class: 'conta-itens' }, String(paraConferir())));
-  const principais = ['resumo', 'painel', 'gastos'], resto = visiveis.filter((a) => !principais.includes(a));
+  const principais = basico ? ['resumo', 'gastos', 'ganhos'] : ['resumo', 'painel', 'gastos'], resto = visiveis.filter((a) => !principais.includes(a));
   const abrirMais = () => abrirJanela('Mais', h('div', { class: 'mais-opcoes' }, resto.map((a) => h('button', { onclick: () => { janela.close(); irPara(a); } }, icone(a), ABAS[a][0], a === 'conferir' && paraConferir() > 0 && h('span', { class: 'conta-itens' }, String(paraConferir())))),
     h('button', { onclick: sair }, icone('sair'), 'Sair da conta')), h('div', { class: 'aparencia' }, h('h3', {}, 'Aparência'), seletorTema(true)));
   const itens = visiveis.map((a) => item(a, !principais.includes(a)));
-  if (podeLancar(E.papel)) itens.splice(visiveis.indexOf('gastos'), 0, h('button', { class: 'lancar', 'aria-label': 'Lançar gasto', onclick: () => editar('gastos') }, icone('mais')));
+  if (podeLancar(E.papel)) itens.splice(visiveis.indexOf(basico ? 'ganhos' : 'gastos'), 0, h('button', { class: 'lancar', 'aria-label': 'Lançar gasto', onclick: () => editar('gastos') }, icone('mais')));
   app.replaceChildren(h('div', { class: 'casca' },
     h('div', { class: 'lateral' }, h('header', {}, marca(), h('div', { class: 'troca-controle' }, sel)),
       h('nav', { 'aria-label': 'Seções' }, itens, h('button', { class: 'menu', 'aria-current': resto.includes(E.aba) ? 'page' : null, onclick: abrirMais }, icone('menu'), h('span', {}, 'Mais')),
@@ -171,10 +183,11 @@ function desenhar() {
         h('button', { class: 'extra sair', onclick: sair }, icone('sair'), h('span', {}, 'Sair')))),
     h('main', { class: `tela-${E.aba}` }, ABAS[E.aba][1]())));
   if (foco) app.querySelector(`[data-foco="${foco}"]`)?.focus({ preventScroll: true });
+  talvezGuiar(E.aba);
 }
 function irPara(aba, busca = '', filtros = {}) { E.aba = aba; E.busca = busca; E.filtros = filtros; if (filtros.de) E.mes = ''; else if (aba === 'gastos' && !E.mes) E.mes = hojeISO().slice(0, 7); E.limite = 60; desenhar(); scrollTo(0, 0); }
 const mudarMes = (mes) => { E.mes = mes; E.filtros = { ...E.filtros, de: '', ate: '' }; E.limite = 60; desenhar(); };
-const cabecalho = (titulo, ...acoes) => h('div', { class: 'cabecalho' }, h('h1', {}, titulo), ...acoes);
+const cabecalho = (titulo, ...acoes) => h('div', { class: 'cabecalho' }, h('h1', {}, titulo), temGuia(E.aba) && botaoIcone('ajuda', 'Explicar esta tela', () => rever(E.aba), { class: 'so-icone ajuda' }), ...acoes);
 
 // Anda mês a mês ou abre a grade de meses. "" quer dizer todos os meses.
 function seletorMes(mes, comTodos = false) {
@@ -196,7 +209,7 @@ const sair = () => tentar(async () => { await dryver.desconectar(); await db.sai
 const formNovoControle = () => formulario(async (d) => {
   const id = await db.rpc('criar_controle', { nome: d.nome });
   localStorage.setItem('fynance-controle', id); janela.close(); await abrir();
-}, campo('Nome do controle', 'nome', { required: true, maxlength: 80, placeholder: 'Casa' }), enviarBtn('Criar controle'));
+}, campo('Nome do controle', 'nome', { required: true, maxlength: 80, value: E.controles.length ? '' : 'Minha casa', placeholder: 'Casa' }), enviarBtn('Criar controle'));
 
 // Agrupa por dia, com o total de cada dia. Cada linha mostra o que a planilha detalha.
 function telaLista(tabela) {
@@ -231,7 +244,7 @@ function telaLista(tabela) {
   // Categoria, pessoa, conta e datas. Ficam abertos quando algum está em uso.
   const F = E.filtros, usados = Object.values(F).filter(Boolean).length, mudou = (k) => (ev) => { E.filtros = { ...E.filtros, [k]: ev.target.value }; if (k === 'de' || k === 'ate') E.mes = ''; E.limite = 60; desenhar(); };
   const opcoes = (vs, v) => [['', 'Todas'], ...[...new Set([...vs, v].filter(Boolean))].map((x) => [x, x])], contas = contasDe(E.contas, E.movs);
-  const filtros = h('details', { class: 'mais-filtros', open: usados > 0 || Boolean(E.filtrosAbertos), ontoggle: (ev) => { E.filtrosAbertos = ev.target.open; } }, h('summary', {}, icone('filtro'), usados ? `Filtros (${usados})` : 'Filtros'), h('div', { class: 'campos-filtro' },
+  const filtros = !(simples() && !usados) && h('details', { class: 'mais-filtros', open: usados > 0 || Boolean(E.filtrosAbertos), ontoggle: (ev) => { E.filtrosAbertos = ev.target.open; } }, h('summary', {}, icone('filtro'), usados ? `Filtros (${usados})` : 'Filtros'), h('div', { class: 'campos-filtro' },
     escolha('Categoria', 'f-categoria', opcoes(gasto ? [...categorias(E.gastos), 'Sem detalhe'] : unicos(E.ganhos, 'categoria'), F.categoria), F.categoria || '', { onchange: mudou('categoria'), 'data-foco': 'f-categoria' }),
     gasto && escolha('De quem', 'f-pessoa', opcoes(contas.keys(), F.pessoa), F.pessoa || '', { onchange: mudou('pessoa'), 'data-foco': 'f-pessoa' }), gasto && escolha('Conta ou cartão', 'f-conta', opcoes([...contas.values()].flatMap((x) => [...x]), F.conta), F.conta || '', { onchange: mudou('conta'), 'data-foco': 'f-conta' }),
     campo('Desde', 'f-de', { type: 'date', value: F.de || '', onchange: mudou('de'), 'data-foco': 'f-de' }), campo('Até o dia', 'f-ate', { type: 'date', value: F.ate || '', onchange: mudou('ate'), 'data-foco': 'f-ate' }),
@@ -245,9 +258,12 @@ const negociar = (id) => { const d = E.dividas.find((x) => x.id === id); if (d) 
 const abrirDivida = (d) => janelaDivida(E, d, { abrirJanela, fechar: () => janela.close(), formulario, campo, escolha, sugestoes, enviarBtn, avisar, tentar, recarregar });
 
 function abrirJanela(titulo, ...conteudo) {
-  janela.replaceChildren(h('div', { class: 'topo-janela' }, h('h2', { id: 'titulo-janela' }, titulo), botaoIcone('fechar', 'Fechar', () => janela.close())), h('div', { class: 'corpo-janela' }, ...conteudo.flat().filter(Boolean)));
+  const guia = GUIA_DA_JANELA[titulo];
+  janela.replaceChildren(h('div', { class: 'topo-janela' }, h('h2', { id: 'titulo-janela' }, titulo), guia && botaoIcone('ajuda', 'Explicar esta janela', () => rever(guia), { class: 'so-icone ajuda' }), botaoIcone('fechar', 'Fechar', () => janela.close())), h('div', { class: 'corpo-janela' }, ...conteudo.flat().filter(Boolean)));
   if (!janela.open) janela.showModal();
+  if (guia) talvezGuiar(guia);
 }
+janela.addEventListener('close', () => { if (E.atual) talvezGuiar(E.aba); });
 const unicos = (lista, c) => [...new Set(lista.map((l) => l[c]).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
 const sugestoes = (id, vs) => h('datalist', { id }, vs.map((v) => h('option', { value: v })));
 const br = (n) => (n == null ? '' : String(Number(n)).replace('.', ','));
@@ -268,17 +284,28 @@ function pagar(conta) {
   }, h('h3', {}, 'Já pagou?'), campo('Paga em', 'data', { type: 'date', required: true, max: hojeISO(), value: conta.data < hojeISO() ? conta.data : hojeISO() }), pagou.el, enviarBtn('Confirmar pagamento')));
 }
 
-function editar(tabela, l = null) {
-  const gasto = tabela === 'gastos', v = l || {}, base = E[tabela];
+// "inicial" preenche um lançamento novo, por exemplo uma conta a pagar.
+function editar(tabela, l = null, inicial = null) {
+  const gasto = tabela === 'gastos', v = l || inicial || {}, base = E[tabela], basico = simples();
   const exigir = (t, nome) => { const n = numero(t); if (n === null || n < 0) throw new Error(`Confira o campo ${nome}.`); return n; };
   const lerParcelas = (t) => { const n = numero(t); if (!Number.isInteger(n) || n < 1 || n > 120) throw new Error('Confira o campo Parcelas.'); return n; };
-  let empresa = null, mexeu = false, f; const oficial = h('p', { class: 'fraco', role: 'status', hidden: true }), cat = gasto && campoCategoria(base, v.categoria, v.subcategoria);
+  let empresa = null, mexeu = Boolean(inicial), f; const oficial = h('p', { class: 'fraco', role: 'status', hidden: true }), cat = gasto && campoCategoria(base, v.categoria, v.subcategoria);
   const irmaos = gasto && l ? (l.compra ? E.gastos.filter((g) => g.compra === l.compra) : daMesmaNota(l, E.gastos)) : [];
   // O pagamento é da compra inteira: soma os outros itens ao que está no formulário.
   const doItem = () => { const [q, u, d] = ['quantidade', 'valor_unitario', 'desconto_total'].map((n) => numero(f?.elements[n].value) || 0); return Math.round((q * u - d) * 100) / 100; };
   const pagou = gasto && campoPagamento(E, v, () => Math.round((doItem() + irmaos.filter((g) => g.id !== l?.id).reduce((s, g) => s + Number(g.valor_total), 0)) * 100) / 100, () => mostrarParcelas());
   const mostrarParcelas = () => { if (f) f.elements.parcelas.closest('label').hidden = pagou.dividido(); };
   const total = h('p', { class: 'total', 'aria-live': 'polite' });
+  // No modo simples, o que quase nunca muda fica recolhido em "Mais detalhes", já preenchido.
+  const quantidade = gasto && campo('Quantidade', 'quantidade', { required: true, inputmode: 'decimal', value: br(v.quantidade ?? 1) }), medida = gasto && campo('Medida', 'medida', { required: true, list: 'd-medida', value: v.medida || 'UN' });
+  const unitario = gasto && campo(basico ? 'Valor (R$)' : 'Valor unitário (R$)', 'valor_unitario', { required: true, inputmode: 'decimal', value: br(v.valor_unitario) }), desconto = gasto && campo('Desconto total (R$)', 'desconto_total', { inputmode: 'decimal', value: br(v.desconto_total ?? 0) });
+  const valor = !gasto && campo('Valor (R$)', 'valor', { required: true, inputmode: 'decimal', value: br(v.valor) }), catGanho = !gasto && campo('Categoria', 'categoria', { required: true, list: 'd-cat', placeholder: 'Ex.: Salário', value: v.categoria || '' });
+  const tipo = escolha(gasto ? 'Tipo de custo' : 'Tipo de ganho', 'tipo', [['Variável', 'Variável'], ['Fixo', 'Fixo']], v.tipo_custo || v.tipo_ganho || 'Variável');
+  const parcelas = gasto && campo('Parcelas (1 = à vista)', 'parcelas', { required: true, inputmode: 'numeric', value: String(v.parcelas || 1) }), situacao = gasto && escolha('Situação', 'situacao', [['paga', basico ? 'Já paguei' : 'Paga'], ['pagar', basico ? 'Ainda vou pagar' : 'A pagar']], v.a_pagar ? 'pagar' : 'paga', { onchange: () => { mexeu = true; } });
+  const etiqueta = gasto && campo('Etiqueta (opcional)', 'etiqueta', { maxlength: 60, placeholder: 'Ex.: Ano Novo', value: v.etiqueta || '' });
+  const dupla = (...c) => h('div', { class: 'dupla' }, ...c), detalhes = (...c) => { const d = h('details', { class: 'mais-detalhes' }, h('summary', {}, 'Mais detalhes (opcional)'), h('div', { class: 'pilha' }, ...c)); d.addEventListener('invalid', () => { d.open = true; }, true); return d; };
+  const camposValor = basico ? (gasto ? [dupla(unitario, cat.campos[0]), situacao, detalhes(dupla(quantidade, medida, desconto, cat.campos[1], tipo, parcelas, etiqueta), pagou.el)] : [dupla(valor, catGanho), detalhes(tipo)])
+    : gasto ? [dupla(quantidade, medida), dupla(unitario, desconto), dupla(...cat.campos, tipo, parcelas, situacao, etiqueta), pagou.el] : [valor, dupla(catGanho, tipo)];
   f = formulario(async (d) => {
     const partes = gasto ? pagou.partes() : null, divide = gasto && !mesmasPartes(partes, v.partes);
     const linha = gasto
@@ -307,21 +334,15 @@ function editar(tabela, l = null) {
     if (!l || conta.length || outraConta || divide || (gasto && Math.max(linha.parcelas, l.parcelas) > 1)) await db.rpc('cruzar', { controle: E.atual.id });
     janela.close(); avisar('Salvo.'); await recarregar();
   },
-  h('div', { class: 'dupla' }, campo('Data', 'data', { type: 'date', required: true, value: v.data || hojeISO() }), campo('Local ou CNPJ', 'local', { required: true, list: 'd-local', value: v.local || '' })), oficial,
-  campo(gasto ? 'Item' : 'Descrição', 'descricao', { required: true, list: 'd-item', value: v.descricao || '' }),
-  gasto && h('div', { class: 'dupla' }, campo('Quantidade', 'quantidade', { required: true, inputmode: 'decimal', value: br(v.quantidade ?? 1) }), campo('Medida', 'medida', { required: true, list: 'd-medida', value: v.medida || 'UN' })),
-  gasto ? h('div', { class: 'dupla' }, campo('Valor unitário (R$)', 'valor_unitario', { required: true, inputmode: 'decimal', value: br(v.valor_unitario) }), campo('Desconto total (R$)', 'desconto_total', { inputmode: 'decimal', value: br(v.desconto_total ?? 0) }))
-    : campo('Valor (R$)', 'valor', { required: true, inputmode: 'decimal', value: br(v.valor) }),
-  h('div', { class: 'dupla' }, ...(gasto ? cat.campos : [campo('Categoria', 'categoria', { required: true, list: 'd-cat', value: v.categoria || '' })]),
-    escolha(gasto ? 'Tipo de custo' : 'Tipo de ganho', 'tipo', [['Variável', 'Variável'], ['Fixo', 'Fixo']], v.tipo_custo || v.tipo_ganho || 'Variável'),
-    gasto && campo('Parcelas (1 = à vista)', 'parcelas', { required: true, inputmode: 'numeric', value: String(v.parcelas || 1) }),
-    gasto && escolha('Situação', 'situacao', [['paga', 'Paga'], ['pagar', 'A pagar']], v.a_pagar ? 'pagar' : 'paga', { onchange: () => { mexeu = true; } }), gasto && campo('Etiqueta (opcional)', 'etiqueta', { maxlength: 60, placeholder: 'Ex.: Ano Novo', value: v.etiqueta || '' })), gasto && pagou.el,
+  h('div', { class: 'dupla' }, campo('Data', 'data', { type: 'date', required: true, value: v.data || hojeISO() }), campo(!basico ? 'Local ou CNPJ' : gasto ? 'Onde comprou' : 'De quem recebeu', 'local', { required: true, list: 'd-local', value: v.local || '' })), oficial,
+  campo(basico ? (gasto ? 'O que comprou' : 'O que foi') : gasto ? 'Item' : 'Descrição', 'descricao', { required: true, list: 'd-item', value: v.descricao || '' }),
+  ...camposValor,
   irmaos.length > 1 && h('p', { class: 'fraco' }, `As parcelas e quem pagou valem para os ${irmaos.length} itens desta nota.`),
   h('div', { class: 'rodape' }, gasto && total, l && h('button', { type: 'button', class: 'perigo', onclick: (ev) => {
     if (ev.target.dataset.certeza) return tentar(async () => { await db.apagar(tabela, l.id); if (gasto && l.parcelas > 1) await db.rpc('cruzar', { controle: E.atual.id }); janela.close(); avisar('Apagado.'); await recarregar(); }, ev.target);
     ev.target.dataset.certeza = 1; ev.target.textContent = 'Apagar de vez?';
   } }, 'Apagar'), enviarBtn('Salvar')),
-  sugestoes('d-local', unicos(base, 'local')), sugestoes('d-item', unicos(base, 'descricao')), !gasto && sugestoes('d-cat', unicos(base, 'categoria')),
+  sugestoes('d-local', unicos(base, 'local')), sugestoes('d-item', unicos(base, 'descricao')), !gasto && sugestoes('d-cat', categoriasGanhos(base)),
   gasto && sugestoes('d-medida', unicos(base, 'medida')));
   if (gasto) {
     const conta = () => { const [q, u, d] = ['quantidade', 'valor_unitario', 'desconto_total'].map((n) => numero(f.elements[n].value) || 0); total.textContent = `Total: ${reais(q * u - d)}`; pagou.conferir(); };
@@ -473,7 +494,8 @@ function painelDryver() {
   if (dryver.ligadoA(E.atual.id)) return h('section', { class: 'painel estreito' }, h('h2', {}, 'Dryver'), explica, h('div', { class: 'acoes' }, botaoDryver('Coletar agora', 'forte'),
     h('button', { type: 'button', class: 'link', onclick: (ev) => { if (!coletando()) tentar(async () => { await dryver.desconectar(); coleta = null; desenhar(); }, ev.currentTarget); } }, 'Desconectar')),
     !coleta && guardado && h('div', { class: 'coleta' }, h('h3', {}, 'Já coletado'), tabelaDryver(guardado)));
-  return h('section', { class: 'painel estreito' }, h('h2', {}, 'Dryver'), explica,
+  // O Dryver é um serviço à parte: quem nunca usou vê só o título, recolhido.
+  return h('details', { class: 'painel estreito', open: Boolean(guardado || coleta) }, h('summary', {}, 'Dirige por aplicativo e usa o Dryver?'), explica,
     h('p', { class: 'fraco' }, `Entre uma vez com o seu usuário do Dryver. Os dados vão só para o controle ${E.atual.nome}.`),
     formulario(async (d) => { await dryver.conectar(E.atual.id, d.email, d.senha); desenhar(); await coletarDryver(); },
       campo('E-mail do Dryver', 'email', { type: 'email', required: true, autocomplete: 'section-dryver username' }),
@@ -481,12 +503,16 @@ function painelDryver() {
 }
 
 const outroDia = (iso, n) => new Date(Date.parse(iso) + n * 86400000).toISOString().slice(0, 10);
+const comoBaixar = () => h('details', { class: 'como-baixar' }, h('summary', {}, 'Como pegar o arquivo no meu banco'), h('ol', { class: 'passos-ajuda' }, [
+  'Entre no site do banco pelo computador. Em alguns bancos, o aplicativo também tem essa opção.', 'Abra o extrato da conta ou a fatura do cartão.', 'Escolha o período. Se for a primeira vez, os últimos três meses já ajudam bastante.', 'Procure Exportar, Baixar ou Salvar e escolha OFX. Se não houver, escolha CSV. Alguns bancos chamam o OFX de Money.', 'Volte aqui e envie o arquivo.'].map((p) => h('li', {}, p))),
+  h('p', { class: 'fraco' }, 'Se o seu banco só oferece PDF, anote os gastos com o botão Lançar gasto, pela foto da nota ou digitando.'));
 function telaImportar() {
   const andamento = h('p', { class: 'fraco', role: 'status' });
-  const nomes = h('span', { class: 'fraco' }, 'OFX ou CSV do banco, ou pacote do Fynance (.json)');
+  const nomes = h('span', { class: 'fraco' }, 'Arquivo OFX ou CSV do banco');
   pintarColeta();
-  return [cabecalho('Importar'), painelBancos(E, pecas()), painelDryver(), painelColeta, h('section', { class: 'painel estreito' },
-    h('p', { class: 'fraco' }, 'Aceita OFX e CSV de extrato ou fatura de qualquer banco, e o pacote de importação do Fynance. Repetir o mesmo arquivo não duplica nada.'),
+  const arquivo = h('section', { class: 'painel estreito' }, h('h2', {}, 'Arquivo do banco'),
+    h('p', { class: 'fraco' }, 'Aceita OFX e CSV de extrato ou fatura de qualquer banco. Repetir o mesmo arquivo não duplica nada.'),
+    comoBaixar(),
     formulario(async (d, f) => {
       const arquivos = [...f.elements.arquivo.files], dono = d.dono?.trim() || null, instituicao = d.instituicao.trim(); let novas = 0, repetidos = 0;
       for (const a of arquivos) {
@@ -508,15 +534,18 @@ function telaImportar() {
     campo('De quem é a conta ou o cartão', 'dono', { required: true, maxlength: 60, list: 'd-dono', placeholder: 'Ex.: seu primeiro nome', value: [...contasDe(E.contas, E.movs)].find(([, is]) => is.includes('Nubank'))?.[0] || '' }), sugestoes('d-dono', [...contasDe(E.contas, E.movs).keys()]),
     h('div', { class: 'dupla' }, campo('Banco', 'instituicao', { maxlength: 60, list: 'd-instituicao', required: true, value: 'Nubank' }), escolha('Se for CSV, é', 'tipo', [['extrato', 'Extrato da conta'], ['fatura', 'Fatura do cartão']])), sugestoes('d-instituicao', [...new Set([...E.contas.map((c) => c.instituicao), ...BANCOS])]),
     h('label', { class: 'soltar' }, icone('arquivo'), h('b', {}, 'Arquivos: escolha ou solte aqui'), nomes,
-      h('input', { type: 'file', name: 'arquivo', multiple: true, required: true, accept: '.csv,.json,.ofx,.txt', onchange: (ev) => { nomes.textContent = [...ev.target.files].map((a) => a.name).join(', ') || 'Nenhum arquivo escolhido'; } })), enviarBtn('Importar')), andamento)];
+      h('input', { type: 'file', name: 'arquivo', multiple: true, required: true, accept: '.csv,.json,.ofx,.txt', onchange: (ev) => { nomes.textContent = [...ev.target.files].map((a) => a.name).join(', ') || 'Nenhum arquivo escolhido'; } })), enviarBtn('Importar')), andamento);
+  return [cabecalho('Importar'), painelBancos(E, pecas()), arquivo, painelDryver(), painelColeta];
 }
 
 function telaPessoas() {
   const manda = podeEditar(E.papel), papeis = ['admin', 'lancador', 'leitor'].map((p) => [p, `${PAPEIS[p][0]}: ${PAPEIS[p][1]}`]);
   const mostrarLink = (token, texto) => {
-    const link = `${location.origin}${location.pathname}#convite=${token}`;
+    const link = `${location.origin}${location.pathname}#convite=${token}`, recado = `Oi! Este é o seu convite para o Fynance, para cuidar do dinheiro sem complicação. Toque no link, escreva o seu e-mail e invente uma senha: ${link}`;
     abrirJanela('Convite criado', h('p', {}, texto), h('input', { readonly: true, value: link, 'aria-label': 'Link do convite', onfocus: (ev) => ev.target.select() }),
-      h('button', { class: 'forte', onclick: () => tentar(async () => { await navigator.clipboard.writeText(link); avisar('Link copiado.'); }) }, icone('copiar'), 'Copiar link'));
+      h('button', { class: 'forte', onclick: () => tentar(async () => { await navigator.clipboard.writeText(link); avisar('Link copiado.'); }) }, icone('copiar'), 'Copiar link'),
+      h('a', { class: 'botao centro', href: `https://wa.me/?text=${encodeURIComponent(recado)}`, target: '_blank', rel: 'noopener noreferrer' }, 'Enviar pelo WhatsApp'),
+      h('p', { class: 'fraco' }, 'Mande só para a pessoa convidada. Quem abrir o link primeiro usa o convite.'));
   };
   return [cabecalho('Pessoas'), h('div', { class: 'duas pessoas-colunas' }, h('section', { class: 'painel' }, h('h2', {}, `Quem acessa ${E.atual.nome}`), h('ul', { class: 'lista pessoas' }, E.membros.map((m) => {
     const eu = m.user_id === E.usuario.id, fixo = m.papel === 'dono' || !manda || eu;
@@ -528,16 +557,16 @@ function telaPessoas() {
         tentar(async () => { await db.rpc('remover_membro', { controle: E.atual.id, pessoa: m.user_id }); if (eu) await abrir(); else await recarregar(); }, ev.target);
       } }, eu ? 'Sair do controle' : 'Remover'));
   }))),
-  h('div', { class: 'pilha' }, h('section', { class: 'painel' }, h('h2', {}, 'Contas e cartões'), h('p', { class: 'fraco' }, 'São as opções de quem pagou e por qual instituição. Só o nome: nunca número de conta, cartão ou senha.'),
+  h('div', { class: 'pilha' }, h('section', { class: 'painel contas-cartoes' }, h('h2', {}, 'Contas e cartões'), h('p', { class: 'fraco' }, 'São as opções de quem pagou e por qual instituição. Só o nome: nunca número de conta, cartão ou senha.'),
     E.contas.length > 0 && h('ul', { class: 'lista pessoas' }, [...E.contas].sort((a, b) => a.pessoa.localeCompare(b.pessoa, 'pt-BR') || a.instituicao.localeCompare(b.instituicao, 'pt-BR')).map((c) => h('li', {}, h('span', { class: 'meio' }, c.instituicao, h('small', {}, c.pessoa)),
       manda && botaoIcone('fechar', `Tirar ${c.instituicao} de ${c.pessoa}`, (ev) => tentar(async () => { await db.apagarConta(c); await recarregar(); }, ev.currentTarget))))),
     manda && formulario(async (d) => { await db.gravarConta({ controle_id: E.atual.id, pessoa: d.pessoa.trim(), instituicao: d.instituicao.trim() }); await recarregar(); },
       h('div', { class: 'dupla' }, campo('De quem', 'pessoa', { required: true, maxlength: 60, list: 'd-pessoa' }), campo('Instituição', 'instituicao', { required: true, maxlength: 60, list: 'd-banco' })),
       sugestoes('d-pessoa', [...contasDe(E.contas, E.movs).keys()]), sugestoes('d-banco', BANCOS), enviarBtn('Adicionar'))),
-  manda && h('section', { class: 'painel' }, h('h2', {}, 'Convidar para este controle'), formulario(async (d) => {
+  manda && h('section', { class: 'painel convidar' }, h('h2', {}, 'Convidar para este controle'), formulario(async (d) => {
     mostrarLink(await db.rpc('criar_convite', { controle: E.atual.id, papel: d.papel }), `Quem abrir o link entra em ${E.atual.nome} como ${PAPEIS[d.papel][0].toLowerCase()}. Vale por 7 dias, para uma pessoa.`);
   }, escolha('Permissão', 'papel', papeis, 'lancador'), enviarBtn('Gerar convite'))),
-  E.acesso.gestor && h('section', { class: 'painel' }, h('h2', {}, 'Convidar para o Fynance'), h('p', { class: 'fraco' }, 'A pessoa cria o próprio controle, do zero. Você não vê os dados dela no app.'),
+  E.acesso.gestor && h('section', { class: 'painel' }, h('h2', {}, 'Convidar para o Fynance'), h('p', { class: 'fraco' }, 'A pessoa cria o próprio controle, do zero, e começa no modo simples. Você não vê os dados dela no app.'),
     h('button', { onclick: (ev) => tentar(async () => mostrarLink(await db.rpc('criar_convite', {}), 'Quem abrir o link cria o próprio controle. Vale por 7 dias, para uma pessoa.'), ev.target) }, 'Gerar convite de conta'))))];
 }
 
