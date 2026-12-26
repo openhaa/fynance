@@ -124,3 +124,11 @@ test('o item já anotado é achado uma vez, e nunca o de outra pessoa', () => {
   assert.deepEqual([...r].map(([k, x]) => [k, x.id]), [['c', '1'], ['a', '2']]);
   assert.equal(jaAnotados([m('a', '2026-01-08')], [g('1', '2026-01-05', { pagador: 'Caio' }), g('2', '2026-01-05', { transacao_id: 'x' }), g('3', '2026-01-05', { a_pagar: true })], 'Imobiliária', 1000).size, 0);
 });
+
+test('OFX: desfaz acento codificado duas vezes, reconhece a pessoa e anula pagamento cancelado', () => {
+  const t = (id, v, nome, memo) => `<STMTTRN><DTPOSTED>20230315<TRNAMT>${v}<FITID>${id}<NAME>${nome}<MEMO>${memo}</STMTTRN>`;
+  const r = lerOFX(`<OFX><ACCTID>1${t('1', '100', 'JosÃ© Exemplo da Silva', 'TransferÃªncia Pix recebida')}${t('2', '-50.10', 'Banco X', 'Pagamento de contas')}${t('3', '50.10', 'Banco X', 'Pagamento de contas cancelado')}${t('4', '-5', 'São João', 'Pagamento mínimo da fatura')}${t('5', '900', 'Mercado Crédito', 'Empréstimo Pessoal creditado')}${t('6', '-7', 'Padaria Ã', 'Compra')}</OFX>`, 'José Exemplo da Silva');
+  assert.equal(r[0].descricao, 'José Exemplo da Silva - Transferência Pix recebida'); assert.equal(r[0].motivo, 'Entre contas próprias');
+  assert.deepEqual(r.slice(1, 5).map((x) => x.motivo), ['Pagamento devolvido', 'Pagamento devolvido', 'Pagamento de fatura', 'Empréstimo recebido']);
+  assert.deepEqual([r[5].tipo, r[5].descricao], ['gasto', 'Padaria Ã - Compra']);
+});
