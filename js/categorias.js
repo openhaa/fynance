@@ -37,10 +37,13 @@ const juntar = (padrao, usadas) => {
   return [...vistas.values()].sort((a, b) => a.localeCompare(b, 'pt-BR'));
 };
 const igual = (a, b) => semAcento(a || '') === semAcento(b || '');
-export const categorias = (gastos) => juntar(Object.keys(CATEGORIAS), gastos.map((g) => g.categoria));
-export function subcategorias(categoria, gastos) {
+// Guarda o resultado por lista de gastos: a tela Conferir repete a mesma pergunta em cada cartão. Cada carga cria uma lista nova.
+const contas = new WeakMap();
+const lembrar = (gastos, chave, fazer) => { if (!contas.has(gastos)) contas.set(gastos, new Map()); const m = contas.get(gastos); if (!m.has(chave)) m.set(chave, fazer()); return m.get(chave); };
+export const categorias = (gastos) => lembrar(gastos, '', () => juntar(Object.keys(CATEGORIAS), gastos.map((g) => g.categoria)));
+export const subcategorias = (categoria, gastos) => lembrar(gastos, `>${semAcento(categoria || '')}`, () => {
   const padrao = Object.keys(CATEGORIAS).find((c) => igual(c, categoria));
   return juntar(padrao ? CATEGORIAS[padrao] : [], gastos.filter((g) => igual(g.categoria, categoria)).map((g) => g.subcategoria));
-}
+});
 // Lista "Categoria > Subcategoria" enviada para a leitura de notas.
 export const caminhos = (gastos) => categorias(gastos).flatMap((c) => [c, ...subcategorias(c, gastos).map((s) => `${c} > ${s}`)]);

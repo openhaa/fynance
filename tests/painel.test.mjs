@@ -2,7 +2,7 @@ import test from 'node:test'; import assert from 'node:assert/strict';
 import { calorMeses, fluxo, janelaPainel, mediana, painel, revisaoSemana, ritmo } from '../js/painel.js';
 import { recorrentes } from '../js/recorrentes.js';
 import { meta, orcamento, patrimonio, plano, quitacao, sugerirOrcamento } from '../js/planejar.js';
-import { aplicarRegras, semCategoria, textoRegra } from '../js/regras-categoria.js';
+import { aplicarRegras, classificacaoDoLocal, faltando, semDetalhe, textoRegra } from '../js/regras-categoria.js';
 import { decodificar, lerCSVBanco, lerOFX, semRepetidos } from '../js/extratos.js';
 const HOJE = '2026-03-15'; let n = 0;
 const g = (data, valor, x = {}) => ({ id: `m${n++}`, natureza: 'gasto', data, valor, local: 'Mercado', descricao: 'Compra', categoria: 'Alimentação', detalhado: true, ...x });
@@ -71,7 +71,15 @@ test('regra de categoria vale só para o genérico', () => {
   const movs = [banco('2026-03-01', 50, 'POSTO SÃO JOSÉ'), banco('2026-03-01', 20, 'Padaria Boa'), g('2026-03-01', 5, { local: 'Posto São José' })];
   assert.equal(textoRegra('POSTO SÃO JOSÉ'), 'posto sao jose');
   const r = aplicarRegras(movs, [{ texto: 'posto', categoria: 'Outros' }, { texto: 'posto sao jose', categoria: 'Transporte' }]); assert.deepEqual(r.map((m) => m.categoria), ['Transporte', 'Sem detalhe', 'Alimentação']); assert.equal(movs[0].categoria, 'Sem detalhe');
-  const s = semCategoria(r, [{ local: 'Padaria Boa', categoria: 'Restaurante', valor_total: 9 }], HOJE); assert.equal(s.length, 1); assert.equal(s[0].sugestao, 'Restaurante');
+  const s = semDetalhe(r, [{ local: 'Padaria Boa', categoria: 'Restaurante', valor_total: 9 }], HOJE); assert.deepEqual(s.map((x) => [x.nome, x.categoria, x.sugestao]), [['Posto São José', 'Transporte', null], ['Padaria Boa', null, 'Restaurante']]);
+});
+test('o que falta em cada lançamento do banco', () => {
+  assert.deepEqual(faltando({ local: 'Barbearia' }), ['o que foi', 'categoria', 'subcategoria', 'tipo de custo']); assert.deepEqual(faltando({ local: 'X', descricao: ' ', categoria: 'Outros', tipo_custo: 'Fixo' }, false), ['o que foi']);
+  const pix = 'Transferência enviada pelo Pix - 11.222.333 FULANO DE TAL - 11.222.333/0001-81 - BANCO', movs = [{ ...banco('2026-03-01', 25, pix), id: 'a' }, { ...banco('2026-03-02', 30, pix), id: 'b' }, { ...banco('2026-03-02', 9, 'Repetido'), id: 'c', conferir: true }];
+  const [l, ...resto] = semDetalhe(movs, [], HOJE); assert.equal(resto.length, 0); assert.equal(l.nome, 'Fulano de Tal'); assert.deepEqual(l.movs.map((m) => m.id), ['b', 'a']); assert.equal(l.total, 55);
+  assert.equal(semDetalhe(movs, [], HOJE, {}, '0000', new Set(['a']))[0].vezes, 1);
+  const c = (data, categoria, valor_total, subcategoria) => ({ local: 'Fulano', data, categoria, valor_total, subcategoria });
+  assert.equal(classificacaoDoLocal('FULANO', [c('2026-01-01', 'Saúde', 60, 'Exame'), c('2026-02-01', 'Saúde', 60, 'Consulta'), c('2026-03-01', 'Outros', 5)]).subcategoria, 'Consulta'); assert.equal(classificacaoDoLocal('Fulano', [c('2026-01-01', 'Saúde', 5), c('2026-01-01', 'Outros', 5)]), null);
 });
 
 const ofx = (extra = '') => `OFXHEADER:100\n<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><BANKACCTFROM><ACCTID>12345-6</BANKACCTFROM><BANKTRANLIST>
