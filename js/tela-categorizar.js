@@ -39,13 +39,21 @@ function secaoIncompletos(E, pecas, natureza) {
   // Aberto, mostra cada lançamento do lugar e todos os campos. A pessoa diz se vale para um ou para todos.
   const abertura = (l) => {
     const f = ficha(E, l.movs[0], `${natureza}|${l.texto}`), varios = l.movs.length > 1;
-    const vale = varios && h('select', {}, h('option', { value: '' }, 'Escolha'), h('option', { value: 'todos' }, `Todos os ${l.movs.length} lançamentos${ganho ? '' : ' e a categoria das próximas faturas'}`), l.movs.map((m) => h('option', { value: m.id }, `Só ${dataBR(m.data)}, ${reais(m.valor)}`)));
-    const escolhidos = () => { if (!varios) return l.movs; if (!vale.value) throw new Error('Escolha para quais lançamentos vale.'); return vale.value === 'todos' ? l.movs : l.movs.filter((m) => m.id === vale.value); };
-    return h('div', { class: 'aberta' }, h('p', { class: 'fraco' }, `No banco: ${l.movs[0].local}${varios ? '' : `, ${dataBR(l.movs[0].data)}`}`), varios && h('label', {}, 'Vale para', vale), f.el,
+    // Caixas de marcar: todos, os de mesmo valor ou os que a pessoa quiser.
+    const caixas = varios ? l.movs.map((m) => ({ m, c: h('input', { type: 'checkbox', onchange: () => mudou() }) })) : [], todos = h('input', { type: 'checkbox', onchange: () => { for (const x of caixas) x.c.checked = todos.checked; mudou(); } });
+    const marcados = () => caixas.filter((x) => x.c.checked).map((x) => x.m), conta = h('p', { class: 'fraco', role: 'status' });
+    const mudou = () => { const ms = marcados(); todos.checked = ms.length === l.movs.length; todos.indeterminate = ms.length > 0 && !todos.checked; conta.textContent = ms.length ? `${ms.length} de ${l.movs.length} marcados, ${reais(ms.reduce((s, m) => s + Number(m.valor), 0))}` : 'Nenhum marcado'; f.para(ms.length ? ms : l.movs); };
+    const iguais = [...new Set(l.movs.map((m) => Number(m.valor)))].map((x) => [x, l.movs.filter((m) => Number(m.valor) === x).length]).filter(([, n]) => n > 1 && n < l.movs.length);
+    const vale = varios && h('fieldset', { class: 'vale' }, h('legend', {}, 'Vale para'), h('label', { class: 'marcar' }, todos, `Todos os ${l.movs.length} lançamentos${ganho ? '' : ' e a categoria das próximas faturas'}`),
+      iguais.length > 0 && h('div', { class: 'acoes' }, iguais.map(([x, n]) => h('button', { type: 'button', onclick: () => { for (const y of caixas) y.c.checked = Number(y.m.valor) === x; mudou(); } }, `Só os ${n} de ${reais(x)}`))),
+      h('div', { class: 'escolhas' }, caixas.map(({ m, c }) => h('label', { class: 'marcar' }, c, `${dataBR(m.data)}, ${reais(m.valor)}`))), conta);
+    const escolhidos = () => { if (!varios) return l.movs; const ms = marcados(); if (!ms.length) throw new Error('Marque para quais lançamentos vale.'); return ms; };
+    mudou();
+    return h('div', { class: 'aberta' }, h('p', { class: 'fraco' }, `No banco: ${l.movs[0].local}${varios ? '' : `, ${dataBR(l.movs[0].data)}`}`), vale, f.el,
       h('div', { class: 'acoes' }, h('button', { class: 'forte', onclick: (ev) => tentar(async () => {
-        const movs = escolhidos(); await f.salvar(movs);
-        if (!ganho && varios && vale.value === 'todos') await gravarRegras([{ texto: l.texto, categoria: f.dados.categoria }]);
-        E[aberto] = null; await recarregar(); avisar(movs.length === 1 ? 'Lançamento completo.' : `${movs.length} lançamentos completos.`);
+        const pedidos = escolhidos(), movs = await f.salvar(pedidos), fora = pedidos.length - movs.length;
+        if (!ganho && varios && pedidos.length === l.movs.length) await gravarRegras([{ texto: l.texto, categoria: f.dados.categoria }]);
+        E[aberto] = null; await recarregar(); avisar(`${movs.length === 1 ? 'Lançamento completo.' : `${movs.length} lançamentos completos.`}${fora ? ` ${fora === 1 ? 'Um não fechou com os itens e continua' : `${fora} não fecharam com os itens e continuam`} na lista.` : ''}`);
       }, ev.target) }, 'Salvar'), h('button', { onclick: (ev) => tentar(async () => { await retirar(escolhidos()); E[aberto] = null; await recarregar(); avisar('Retirado da conferência. O valor continua na soma.'); }, ev.target) }, DUVIDA)));
   };
   const linha = (l) => {

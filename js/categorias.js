@@ -16,7 +16,7 @@ export const CATEGORIAS = {
   'Higiene': lista('Banho|Bucal|Cabelo|Desodorante|Papel higiênico|Íntima|Bebê e criança|Pele|Barba e depilação'),
   'Imposto': lista('INSS|Imposto de Renda|IOF|MEI|Contribuição sindical|Taxas do governo'),
   'Investimento': lista('FGTS|Reserva|Previdência privada|Renda fixa|Ações e fundos'),
-  'Juros e tarifas': lista('Juros e multas|Taxas do cartão e parcelamento|Anuidade do cartão|Tarifa bancária|Cheque especial'),
+  'Juros e tarifas': lista('Multa por atraso|Juros e multas|Taxas do cartão e parcelamento|Anuidade do cartão|Tarifa bancária|Cheque especial'),
   'Limpeza': lista('Casa|Cozinha|Banheiro|Roupas|Aromatizantes'),
   'Moradia': lista('Aluguel|Financiamento|Condomínio|IPTU|Energia elétrica|Água e esgoto|Gás|Manutenção e reforma|Segurança|Seguro residencial'),
   'Outros': [],

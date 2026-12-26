@@ -1,5 +1,5 @@
 import test from 'node:test'; import a from 'node:assert/strict';
-import { intervalo, vizinho, compras, metricas, historico, nomeLocal, catalogo, apelidos } from '../js/metricas.js';
+import { intervalo, vizinho, compras, metricas, historico, nomeLocal, catalogo, apelidos, multasEImpostos } from '../js/metricas.js';
 const g = (data, local, descricao, valor_total, x = {}) => ({ data, local, descricao, valor_total, quantidade: 1, medida: 'UN', tipo_custo: 'Variável', categoria: 'Alimentação', ...x });
 
 test('intervalos', () => {
@@ -38,4 +38,10 @@ test('apelidos aprendidos com as compras ligadas', () => {
   a.deepEqual(n, { 'sup sao vicente': 'São Vicente' });
   const movs = [{ natureza: 'gasto', detalhado: false, categoria: 'Sem detalhe', data: '2026-01-07', local: 'Sup Sao Vicente', valor: 8 }];
   a.equal(metricas([], movs, { ini: '2026-01-01', fim: '2026-01-31', hoje: '2026-02-01', nomes: n }).locais[0].nome, 'São Vicente');
+});
+
+test('multas por atraso, IPTU e multas de trânsito não se misturam', () => {
+  const g = (data, descricao, categoria, subcategoria, valor_total, a_pagar = false) => ({ data, descricao, categoria, subcategoria, valor_total, a_pagar });
+  const r = multasEImpostos([g('2026-02-01', 'Multa por atraso', 'Juros e tarifas', 'Multa por atraso', 150), g('2026-03-01', 'Multa Atraso', 'Juros e tarifas', 'Juros e multas', 5.5), g('2026-03-01', 'Juros de Mora', 'Juros e tarifas', 'Juros e multas', 9), g('2026-04-01', 'Multa por atraso', 'Juros e tarifas', 'Multa por atraso', 20, true), g('2026-02-01', 'IPTU', 'Moradia', 'IPTU', 100), g('2025-02-01', 'IPTU', 'Moradia', 'IPTU', 95), g('2026-02-01', 'Multa: pedágio', 'Transporte', 'Multa', 40)], '2026-01-01', '2026-12-31', '2026-05-01');
+  a.deepEqual(r.map((x) => [x.nome, x.total, x.pagos.length, x.aPagar]), [['Multas por atraso', 155.5, 2, 20], ['IPTU', 100, 1, 0], ['Multas de trânsito', 40, 1, 0]]);
 });

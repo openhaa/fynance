@@ -22,30 +22,57 @@ const completar = async (p) => {
   const doBar = () => p.evaluate(() => T.gastos.filter((g) => /^bar do ze$/i.test(g.local))), li = p.locator('.categorizar li').filter({ hasText: 'Bar do Ze' }).first();
   await li.getByText('Falta informar: o que foi, subcategoria e tipo de custo').waitFor(); await p.getByRole('button', { name: 'Completar Bar do Ze' }).click();
   const quantos = await p.evaluate(() => T.transacoes.filter((t) => t.descricao === 'BAR DO ZE').length);
-  await p.getByRole('button', { name: 'Salvar' }).click(); await p.getByText('Escolha para quais lançamentos vale.').waitFor(); assert.equal((await doBar()).length, 0);
-  await li.getByLabel('Vale para').selectOption({ index: 2 }); await li.getByLabel('O que foi').fill('Jantar'); await p.getByRole('button', { name: 'Salvar' }).click(); await p.getByText('Falta informar: tipo de custo.').waitFor();
+  await p.getByRole('button', { name: 'Salvar' }).click(); await p.getByText('Marque para quais lançamentos vale.').waitFor(); assert.equal((await doBar()).length, 0);
+  await li.locator('.escolhas input').first().check(); await li.getByLabel('O que foi').fill('Jantar'); await p.getByRole('button', { name: 'Salvar' }).click(); await p.getByText('Falta informar: tipo de custo.').waitFor();
   await li.getByLabel('Subcategoria').selectOption('Passeios'); await li.getByLabel('Tipo de custo').selectOption('Variável'); await li.getByText('Tudo informado').waitFor(); await semRolagem(p, 'Completar'); await fotos(p, 'completar');
   // A ligação falha uma vez: o gasto criado sai, e repetir grava um só.
   await p.evaluate(() => { const a = T.gastos, f = a.push; a.push = function (...x) { a.push = f; for (const l of x) Object.defineProperty(l, 'transacao_id', { configurable: true, set() { throw new Error('caiu'); }, get() { return null; } }); return f.apply(a, x); }; });
   await p.getByRole('button', { name: 'Salvar' }).click(); await p.getByText(/Não consegui salvar um lançamento/).waitFor(); assert.equal((await doBar()).length, 0);
   await p.getByRole('button', { name: 'Salvar' }).click(); await p.getByText('Lançamento completo.').waitFor();
   const [g, ...mais] = await doBar(); assert.equal(mais.length, 0); assert.deepEqual([g.descricao, g.categoria, g.subcategoria, g.tipo_custo, g.pagador, g.instituicao], ['Jantar', 'Diversão', 'Passeios', 'Variável', 'Caio', 'Nubank']); assert.ok(await p.evaluate((x) => { const t = T.transacoes.find((y) => y.id === x.transacao_id); return t.descricao === 'BAR DO ZE' && t.valor === x.valor_unitario && t.data === x.data; }, g));
-  await p.getByRole('button', { name: 'Completar Bar do Ze' }).click(); await li.getByLabel('Vale para').selectOption({ index: 2 }); await li.getByRole('button', { name: 'Não sei o que é' }).click(); await p.getByText('Retirados por dúvida (1)').click();
+  await p.getByRole('button', { name: 'Completar Bar do Ze' }).click(); await li.locator('.escolhas input').first().check(); await li.getByRole('button', { name: 'Não sei o que é' }).click(); await p.getByText('Retirados por dúvida (1)').click();
   assert.equal(await p.evaluate(() => T.transacoes.filter((t) => t.motivo === 'Não sei o que é' && t.tipo === 'gasto').length), 1); await p.getByRole('button', { name: 'Voltar BAR DO ZE' }).click(); await p.getByText('Retirados por dúvida').waitFor({ state: 'detached' });
-  await p.getByRole('button', { name: 'Completar Bar do Ze' }).click(); await li.getByLabel('Vale para').selectOption('todos'); await li.getByRole('button', { name: /^Usar Diversão, Passeios, custo variável/ }).click(); await li.getByLabel('O que foi').fill('Jantar'); await p.getByRole('button', { name: 'Salvar' }).click(); await p.getByText(/lançamentos completos/).waitFor();
+  await p.getByRole('button', { name: 'Completar Bar do Ze' }).click(); await li.getByLabel(/^Todos os/).check(); await li.getByRole('button', { name: /^Usar Diversão, Passeios, custo variável/ }).click(); await li.getByLabel('O que foi').fill('Jantar'); await p.getByRole('button', { name: 'Salvar' }).click(); await p.getByText(/lançamentos completos/).waitFor();
   const todos = await doBar(); assert.ok(todos.length >= 12 && todos.length <= quantos); assert.equal(new Set(todos.map((x) => x.transacao_id)).size, todos.length);
   // Gasto já detalhado em que só falta a subcategoria.
   await p.getByText(/^Gastos sem subcategoria/).click(); await p.getByLabel('Subcategoria de Gasolina').selectOption('Combustível'); await p.waitForFunction(() => T.gastos.filter((x) => x.descricao === 'Gasolina').every((x) => x.subcategoria === 'Combustível'));
+};
+// Aluguel com IPTU e, às vezes, multa: separa em lote com valores diferentes, liga o que já estava anotado e soma à parte nas Métricas.
+const dividir = async (p) => {
+  await p.evaluate(() => { const h = new Date(), d = (n) => new Date(h - n * 864e5).toISOString().slice(0, 10), t = (id, n, valor) => T.transacoes.push({ id, controle_id: 'c1', origem: 'extrato', data: d(n), descricao: 'CASA AZUL IMOVEIS', valor, tipo: 'gasto', conferir: false, pagador: 'Caio', instituicao: 'Nubank' });
+    t('r1', 5, 1250); t('r2', 35, 1100); t('r3', 65, 1100); t('r4', 95, 1000); t('r5', 125, 1077);
+    T.gastos.push({ id: 'anotado', controle_id: 'c1', data: d(70), local: 'Casa Azul Imoveis', descricao: 'Aluguel anotado', quantidade: 1, medida: 'UN', valor_unitario: 1000, desconto_total: 0, valor_total: 1000, tipo_custo: 'Fixo', categoria: 'Moradia', subcategoria: 'Aluguel', fonte: 'planilha' }); });
+  await aba(p, 'Resumo'); await p.evaluate(() => T.regras_categoria.push({ controle_id: 'c1', texto: 'zzz', categoria: 'Outros' }));
+  // Qualquer gravação recarrega a lista.
+  await aba(p, 'Plano'); await p.getByRole('button', { name: 'Editar meta Viagem' }).click(); await p.getByRole('button', { name: 'Salvar' }).click(); await p.waitForTimeout(300); await aba(p, 'Conferir');
+  const li = p.locator('.categorizar li').filter({ hasText: /casa azul/i }).first(), doLugar = () => p.evaluate(() => T.gastos.filter((g) => /^casa azul/i.test(g.local)).map((g) => [g.transacao_id, g.descricao, g.valor_total, g.categoria, g.subcategoria, g.tipo_custo, g.id]));
+  await li.getByRole('button', { name: /^Completar/ }).click(); await li.getByLabel(/^Todos os/).check();
+  // Marca só alguns: pelo valor, ou um a um.
+  await li.getByRole('button', { name: 'Só os 2 de R$ 1.100,00' }).click(); await li.getByText('2 de 5 marcados, R$ 2.200,00').waitFor(); await li.locator('.escolhas input').first().check(); await li.getByText('3 de 5 marcados, R$ 3.450,00').waitFor(); await semRolagem(p, 'Marcar vários'); await fotos(p, 'marcar'); await li.getByLabel(/^Todos os/).check(); await li.getByText(/^5 de 5 marcados/).waitFor();
+  await li.getByLabel('O que foi').fill('Aluguel'); await li.getByLabel('Categoria', { exact: true }).selectOption('Moradia'); await li.getByLabel('Subcategoria').selectOption('Aluguel'); await li.getByLabel('Tipo de custo').selectOption('Fixo');
+  await li.getByRole('button', { name: 'Separar IPTU' }).click(); await li.getByRole('button', { name: 'Separar multa' }).click();
+  const parte = (n) => li.locator('fieldset.parte').nth(n);
+  assert.equal(await li.getByLabel('Valor do item principal (R$)').inputValue(), '1000,00'); await parte(0).getByLabel('Valor (R$)').fill('100'); await parte(1).getByLabel('Valor (R$)').fill('15');
+  await li.getByRole('button', { name: 'Salvar' }).click(); await p.getByText('O item 3 não entra em nenhum pagamento. Confira o valor.').waitFor(); assert.equal((await doLugar()).length, 1);
+  await parte(1).getByLabel('Valor (R$)').fill('150'); await li.getByText('Aluguel R$ 1.000,00 + IPTU R$ 100,00 + Multa por atraso R$ 150,00').waitFor(); await li.getByText('2 pagamentos, R$ 1.100,00').waitFor(); await li.getByText('Não fecha com estes itens').waitFor(); await li.getByText(/já estava anotado e será ligado/).waitFor();
+  await semRolagem(p, 'Separar itens'); await fotos(p, 'separar');
+  await li.getByRole('button', { name: 'Salvar' }).click(); await p.getByText('4 lançamentos completos. Um não fechou com os itens e continua na lista.').waitFor();
+  const gs = await doLugar(), de = (t) => gs.filter((g) => g[0] === t).map((g) => [g[1], g[2]]).sort((a, b) => b[1] - a[1]);
+  assert.deepEqual(de('r1'), [['Aluguel', 1000], ['Multa por atraso', 150], ['IPTU', 100]]); assert.deepEqual(de('r2'), [['Aluguel', 1000], ['IPTU', 100]]); assert.deepEqual(de('r3'), [['Aluguel anotado', 1000], ['IPTU', 100]]); assert.deepEqual(de('r4'), [['Aluguel', 1000]]); assert.deepEqual(de('r5'), []);
+  assert.deepEqual(gs.find((g) => g[1] === 'Multa por atraso').slice(3, 6), ['Juros e tarifas', 'Multa por atraso', 'Variável']);
+  // Um pagamento só: o principal fica com o que sobra.
+  await li.getByRole('button', { name: /^Completar/ }).click(); await li.getByRole('button', { name: 'Separar multa' }).click(); await parte(0).getByLabel('Valor (R$)').fill('77'); assert.equal(await li.getByLabel('Valor do item principal (R$)').inputValue(), '1000,00'); await parte(0).getByRole('button', { name: 'Tirar o item 2' }).click(); assert.equal(await li.locator('fieldset.parte').count(), 0);
+  await aba(p, 'Métricas'); await p.getByRole('button', { name: 'Vida toda' }).click(); const m = p.locator('.multas'); assert.match(await m.innerText(), /Multas por atraso\s*R\$\s150,00[\s\S]*IPTU\s*R\$\s300,00/); await m.getByText('Ver IPTU').click(); await semRolagem(p, 'Multas'); await fotos(p, 'multas'); await aba(p, 'Conferir');
 };
 // Ganhos do extrato: as grafias da mesma pessoa ficam juntas, sem subcategoria e sem criar regra.
 const completarGanhos = async (p) => {
   const li = p.locator('.categorizar li').filter({ hasText: 'Dora Exemplo' }).first(), regras = await p.evaluate(() => T.regras_categoria.length), da = () => p.evaluate(() => T.ganhos.filter((g) => /^dora exemplo$/i.test(g.local)));
   await li.getByText('Falta informar: o que foi, categoria e tipo de ganho').waitFor(); await li.getByText('3 vezes').waitFor(); await li.getByRole('button', { name: 'Completar Dora Exemplo' }).click();
-  await li.getByLabel('Vale para').selectOption({ index: 2 }); assert.equal(await li.getByLabel('Subcategoria').count(), 0); await li.getByLabel('O que foi').fill('Ajuda nas contas'); await li.getByRole('button', { name: 'Salvar' }).click(); await p.getByText('Falta informar: categoria e tipo de ganho.').waitFor(); assert.equal((await da()).length, 0);
+  await li.locator('.escolhas input').first().check(); assert.equal(await li.getByLabel('Subcategoria').count(), 0); await li.getByLabel('O que foi').fill('Ajuda nas contas'); await li.getByRole('button', { name: 'Salvar' }).click(); await p.getByText('Falta informar: categoria e tipo de ganho.').waitFor(); assert.equal((await da()).length, 0);
   await li.getByLabel('Categoria').selectOption('Família'); await li.getByLabel('Tipo de ganho').selectOption('Variável'); await li.getByText('Tudo informado').waitFor(); await semRolagem(p, 'Completar ganho'); await fotos(p, 'completar-ganho');
   await li.getByRole('button', { name: 'Salvar' }).click(); await p.getByText('Lançamento completo.').waitFor(); const [g] = await da(); assert.deepEqual([g.descricao, g.categoria, g.tipo_ganho, g.valor, 'subcategoria' in g], ['Ajuda nas contas', 'Família', 'Variável', 30, false]); assert.ok(g.transacao_id.startsWith('dora'));
-  await li.getByRole('button', { name: 'Completar Dora Exemplo' }).click(); await li.getByLabel('Vale para').selectOption({ index: 2 }); await li.getByRole('button', { name: 'Não sei o que é' }).click(); await p.getByText('Retirados por dúvida (1)').click(); await p.getByText('R$ 20,00 recebidos').waitFor(); await p.getByRole('button', { name: /^Voltar Transfer/ }).click();
-  await p.getByText('Retirados por dúvida').waitFor({ state: 'detached' }); await li.getByRole('button', { name: 'Completar Dora Exemplo' }).click(); await li.getByLabel('Vale para').selectOption('todos'); await li.getByRole('button', { name: /^Usar Família, ganho variável/ }).click(); await li.getByLabel('O que foi').fill('Ajuda nas contas'); await li.getByRole('button', { name: 'Salvar' }).click(); await p.getByText('2 lançamentos completos.').waitFor();
+  await li.getByRole('button', { name: 'Completar Dora Exemplo' }).click(); await li.locator('.escolhas input').first().check(); await li.getByRole('button', { name: 'Não sei o que é' }).click(); await p.getByText('Retirados por dúvida (1)').click(); await p.getByText('R$ 20,00 recebidos').waitFor(); await p.getByRole('button', { name: /^Voltar Transfer/ }).click();
+  await p.getByText('Retirados por dúvida').waitFor({ state: 'detached' }); await li.getByRole('button', { name: 'Completar Dora Exemplo' }).click(); await li.getByLabel(/^Todos os/).check(); await li.getByRole('button', { name: /^Usar Família, ganho variável/ }).click(); await li.getByLabel('O que foi').fill('Ajuda nas contas'); await li.getByRole('button', { name: 'Salvar' }).click(); await p.getByText('2 lançamentos completos.').waitFor();
   assert.equal((await da()).length, 3); assert.equal(await p.evaluate(() => T.regras_categoria.length), regras); assert.equal(await p.locator('.categorizar li').filter({ hasText: 'Dora Exemplo' }).count(), 0);
 };
 try {
@@ -68,7 +95,7 @@ try {
   await aba(p, 'Conferir'); await p.getByRole('heading', { name: 'Gastos incompletos' }).waitFor(); await semRolagem(p, 'Conferir'); await fotos(p, 'categorias');
   await p.getByRole('button', { name: /^Aceitar 1 sugestão/ }).click(); await p.waitForFunction(() => T.regras_categoria.some((r) => r.categoria === 'Transporte'));
   await p.getByLabel(/^Categoria de Bar do Ze/i).selectOption('Diversão'); await p.getByText('Regras salvas (2)').waitFor(); assert.equal(await p.getByLabel(/^Categoria de Bar do Ze/i).inputValue(), 'Diversão');
-  await completar(p); await completarGanhos(p);
+  await completar(p); await completarGanhos(p); await dividir(p);
 
   await aba(p, 'Orçamento'); await p.getByRole('button', { name: 'Ver sugestões' }).click(); await p.getByLabel('Limite de Alimentação').fill('100'); await p.getByRole('button', { name: 'Usar estes limites' }).click(); await p.getByText('Passou do limite').first().waitFor(); assert.ok(await p.evaluate(() => T.orcamentos.length >= 3)); await semRolagem(p, 'Orçamento'); await fotos(p, 'orcamento');
   await aba(p, 'Recorrentes'); await p.getByRole('heading', { name: /Assinaturas/ }).waitFor(); await p.getByText('Subiu de R$ 44,90 para R$ 59,90').waitFor(); await semRolagem(p, 'Recorrentes'); await fotos(p, 'recorrentes');

@@ -85,6 +85,21 @@ export function metricas(todas, movs, { ini, fim, hoje, contas = false, nomes = 
   return { caros, comprados, locais, itens: itens.length };
 }
 
+// Multas por atraso, IPTU e multas de trânsito no período. O que ainda não foi pago aparece à parte.
+const ASSUNTOS = [
+  ['Multas por atraso', (g, c, s, d) => s === 'multa por atraso' || (c === 'juros e tarifas' && /^multa\b/.test(d))],
+  ['IPTU', (g, c, s, d) => s === 'iptu' || (['moradia', 'imposto'].includes(c) && /\biptu\b/.test(d))],
+  ['Multas de trânsito', (g, c, s) => c === 'transporte' && s === 'multa'],
+];
+export function multasEImpostos(gastos, ini, fim, hoje) {
+  const soma = (l) => Math.round(l.reduce((s, g) => s + Number(g.valor_total), 0) * 100) / 100;
+  return ASSUNTOS.map(([nome, eh]) => {
+    const itens = gastos.filter((g) => g.data >= ini && g.data <= fim && Number(g.valor_total) > 0 && eh(g, semAcento(g.categoria || ''), semAcento(g.subcategoria || ''), semAcento(g.descricao || ''))).sort((a, b) => b.data.localeCompare(a.data));
+    const pagos = itens.filter((g) => !g.a_pagar && g.data <= hoje);
+    return { nome, pagos, total: soma(pagos), aPagar: soma(itens.filter((g) => g.a_pagar)) };
+  });
+}
+
 // Preço de um item ao longo do tempo e em cada mercado.
 export function historico(todas, chave, hoje) {
   const pontos = todas.filter((c) => chaveItem(c) === chave && c.data <= hoje && c.preco > 0);

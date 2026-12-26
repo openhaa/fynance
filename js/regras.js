@@ -201,7 +201,7 @@ export const contasAPagar = (gastos) => juntarContas(gastos.filter((g) => g.a_pa
 function juntarContas(gastos) {
   const contas = new Map();
   for (const g of gastos) {
-    const k = `${g.fonte === 'nota' && g.id_externo ? g.id_externo.split('|')[0] : g.id}|${g.data}`, c = contas.get(k);
+    const k = `${['nota', 'manual'].includes(g.fonte) && g.id_externo ? g.id_externo.split('|')[0] : g.id}|${g.data}`, c = contas.get(k);
     if (c) { c.ids.push(g.id); c.pix ||= g.pix; c.codigo_barras ||= g.codigo_barras; c.total = Math.round((c.total + Number(g.valor_total)) * 100) / 100; } else contas.set(k, { ids: [g.id], data: g.data, local: g.local, descricao: g.descricao, total: Number(g.valor_total), vencimento: g.vencimento, pix: g.pix, codigo_barras: g.codigo_barras });
   }
   return [...contas.values()].sort((a, b) => a.data.localeCompare(b.data));

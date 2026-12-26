@@ -1,7 +1,7 @@
 // Aba Métricas: rankings do período e histórico de preço de cada item.
 import { h, icone, botaoIcone, barra } from './ui.js';
 import { reais, dataBR, hojeISO, semAcento, atrasos, emDias } from './regras.js';
-import { PERIODOS, intervalo, vizinho, compras, metricas, historico, catalogo, apelidos, chaveItem } from './metricas.js';
+import { PERIODOS, intervalo, vizinho, compras, metricas, historico, catalogo, apelidos, chaveItem, multasEImpostos } from './metricas.js';
 
 const V = { tipo: 'ano', ref: hojeISO(), contas: false, busca: '' };
 let memo = {};
@@ -51,7 +51,7 @@ export function telaMetricas(E, { cabecalho, desenhar, abrirJanela }) {
         h('span', { class: 'qual', 'aria-live': 'polite' }, rotulo(V.tipo, V.ref)),
         V.tipo !== 'tudo' && botaoIcone('depois', 'Próximo período', () => { V.ref = vizinho(V.tipo, V.ref, 1); desenhar(); }, { 'data-foco': 'per-depois', disabled: fim >= hoje })),
       h('label', { class: 'marcar' }, h('input', { type: 'checkbox', checked: V.contas, 'data-foco': 'per-contas', onchange: (ev) => { V.contas = ev.target.checked; desenhar(); } }), 'Incluir contas e assinaturas')),
-    painelAtrasos(E, hoje, ini, fim),
+    painelAtrasos(E, hoje, ini, fim), painelMultas(E, hoje, ini, fim),
     h('div', { class: 'duas metricas' }, h('div', { class: 'pilha' },
       h('section', { class: 'painel' }, h('h2', {}, 'Itens mais comprados'), m.comprados.length
         ? barras(m.comprados, (i) => i.vezes, (i) => [i.nome, [`${num(i.qtd)} ${i.medida}`, reais(i.total)], vezes(i.vezes)], (i) => abrirItem(i.chave))
@@ -77,6 +77,15 @@ function painelAtrasos(E, hoje, ini, fim) {
       h('div', {}, 'Pagas com atraso', h('b', {}, reais(a.totalPago)), h('small', {}, quantas(a.pagas.length))), h('div', {}, 'Atraso médio', h('b', {}, a.pagas.length ? emDias(a.media) : '-'), h('small', {}, 'das contas pagas'))),
     a.abertas.length > 0 && h('details', {}, h('summary', {}, 'Ver as que estão em atraso'), lista(a.abertas, (c) => `há ${emDias(c.dias)}`)),
     a.pagas.length > 0 && h('details', {}, h('summary', {}, 'Ver as pagas com atraso'), lista(a.pagas, (c) => `paga ${emDias(c.dias)} depois`)));
+}
+
+// Quanto foi só de multa e de IPTU, mesmo quando vieram no mesmo pagamento do aluguel. Não depende de "Incluir contas".
+function painelMultas(E, hoje, ini, fim) {
+  const nunca = !multasEImpostos(E.gastos, '0000', '9999', hoje).some((a) => a.total || a.aPagar); if (nunca) return null;
+  const as = multasEImpostos(E.gastos, ini, fim, hoje);
+  return h('section', { class: 'painel atrasos multas' }, h('h2', {}, 'Multas e IPTU'),
+    h('div', { class: 'numeros' }, as.map((a) => h('div', {}, a.nome, h('b', {}, reais(a.total)), h('small', {}, vezes(a.pagos.length), a.aPagar > 0 && `, mais ${reais(a.aPagar)} a pagar`)))),
+    as.filter((a) => a.pagos.length).map((a) => h('details', {}, h('summary', {}, `Ver ${a.nome === 'IPTU' ? a.nome : a.nome.toLowerCase()}`), h('ul', { class: 'lista' }, a.pagos.map((g) => h('li', {}, h('span', { class: 'meio' }, g.descricao, h('small', {}, h('span', {}, g.local), h('span', {}, dataBR(g.data)))), h('span', { class: 'valor' }, reais(g.valor_total))))))));
 }
 
 function detalhe(r) {
