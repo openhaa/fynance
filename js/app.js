@@ -23,6 +23,7 @@ import { decodificar, FOLGA, lerCSVBanco, lerOFX, semRepetidos } from './extrato
 import { coletarSozinha, painelBancos } from './tela-bancos.js';
 import { abrirNota, notaPendente } from './tela-nota.js';
 import * as dryver from './dryver.js';
+import { logo, logoDe } from './logos.js';
 import { daMesmaNota } from './notas.js';
 import { campoTags } from './campo-tags.js';
 import { campoPagamento } from './campo-pagador.js';
@@ -493,11 +494,11 @@ const botaoDryver = (texto, classe) => podeEditar(E.papel) && dryver.ligadoA(E.a
 function painelDryver() {
   const guardado = resumoDryver();
   const explica = h('p', { class: 'fraco' }, 'Traz corridas, combustível, pedágios e despesas do carro. Repetir não duplica. Para corrigir um desses registros, corrija no Dryver e colete de novo.');
-  if (dryver.ligadoA(E.atual.id)) return h('section', { class: 'painel estreito' }, h('h2', {}, 'Dryver'), explica, h('div', { class: 'acoes' }, botaoDryver('Coletar agora', 'forte'),
+  if (dryver.ligadoA(E.atual.id)) return h('section', { class: 'painel estreito' }, h('h2', { class: 'com-logo' }, logo('dryver'), 'Dryver'), explica, h('div', { class: 'acoes' }, botaoDryver('Coletar agora', 'forte'),
     h('button', { type: 'button', class: 'link', onclick: (ev) => { if (!coletando()) tentar(async () => { await dryver.desconectar(); coleta = null; desenhar(); }, ev.currentTarget); } }, 'Desconectar')),
     !coleta && guardado && h('div', { class: 'coleta' }, h('h3', {}, 'Já coletado'), tabelaDryver(guardado)));
   // O Dryver é um serviço à parte: quem nunca usou vê só o título, recolhido.
-  return h('details', { class: 'painel estreito', open: Boolean(guardado || coleta) }, h('summary', {}, 'Dirige por aplicativo e usa o Dryver?'), explica,
+  return h('details', { class: 'painel estreito', open: Boolean(guardado || coleta) }, h('summary', {}, h('span', { class: 'com-logo' }, logo('dryver'), 'Dirige por aplicativo e usa o Dryver?')), explica,
     h('p', { class: 'fraco' }, `Entre uma vez com o seu usuário do Dryver. Os dados vão só para o controle ${E.atual.nome}.`),
     formulario(async (d) => { await dryver.conectar(E.atual.id, d.email, d.senha); desenhar(); await coletarDryver(); },
       campo('E-mail do Dryver', 'email', { type: 'email', required: true, autocomplete: 'section-dryver username' }),
@@ -560,7 +561,7 @@ function telaPessoas() {
       } }, eu ? 'Sair do controle' : 'Remover'));
   }))),
   h('div', { class: 'pilha' }, h('section', { class: 'painel contas-cartoes' }, h('h2', {}, 'Contas e cartões'), h('p', { class: 'fraco' }, 'São as opções de quem pagou e por qual instituição. Só o nome: nunca número de conta, cartão ou senha.'),
-    E.contas.length > 0 && h('ul', { class: 'lista pessoas' }, [...E.contas].sort((a, b) => a.pessoa.localeCompare(b.pessoa, 'pt-BR') || a.instituicao.localeCompare(b.instituicao, 'pt-BR')).map((c) => h('li', {}, h('span', { class: 'meio' }, c.instituicao, h('small', {}, c.pessoa)),
+    E.contas.length > 0 && h('ul', { class: 'lista pessoas' }, [...E.contas].sort((a, b) => a.pessoa.localeCompare(b.pessoa, 'pt-BR') || a.instituicao.localeCompare(b.instituicao, 'pt-BR')).map((c) => h('li', {}, logoDe(c.instituicao), h('span', { class: 'meio' }, c.instituicao, h('small', {}, c.pessoa)),
       manda && botaoIcone('fechar', `Tirar ${c.instituicao} de ${c.pessoa}`, (ev) => tentar(async () => { await db.apagarConta(c); await recarregar(); }, ev.currentTarget))))),
     manda && formulario(async (d) => { await db.gravarConta({ controle_id: E.atual.id, pessoa: d.pessoa.trim(), instituicao: d.instituicao.trim() }); await recarregar(); },
       h('div', { class: 'dupla' }, campo('De quem', 'pessoa', { required: true, maxlength: 60, list: 'd-pessoa' }), campo('Instituição', 'instituicao', { required: true, maxlength: 60, list: 'd-banco' })),
