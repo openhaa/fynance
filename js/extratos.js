@@ -20,15 +20,26 @@ export function lerOFX(texto, titular = '') {
   const origem = /<CREDITCARDMSGSRSV1>|<CCSTMTRS>/i.test(texto) ? 'fatura' : 'extrato', conta = campoOFX(texto, 'ACCTID') || '', vistos = {}, saida = [];
   for (const bloco of texto.split(/<STMTTRN>/i).slice(1)) {
     const b = bloco.split(/<\/STMTTRN>|<\/BANKTRANLIST>/i)[0], bruto = campoOFX(b, 'TRNAMT') || '', valor = numero(bruto.replace(/^\+/, '')), dia = data(campoOFX(b, 'DTPOSTED')), nome = campoOFX(b, 'NAME'), memo = campoOFX(b, 'MEMO');
-    const descricao = [nome, memo && memo !== nome ? memo : null].filter(Boolean).join(' - ') || 'Sem descrição'; if (valor === null || !dia) throw new Error(`Lançamento que não entendi: ${descricao.slice(0, 80)}`);
+    const descricao = acentos([nome, memo && memo !== nome ? memo : null].filter(Boolean).join(' - ')) || 'Sem descrição'; if (valor === null || !dia) throw new Error(`Lançamento que não entendi: ${descricao.slice(0, 80)}`);
     if (!valor) continue;
     // O número da conta não é gravado: só um resumo dele, para contas diferentes não se misturarem.
     const id = `ofx|${resumir(conta)}|${campoOFX(b, 'FITID') || `${dia}|${descricao}`}|${dia}|${valor}`; vistos[id] = (vistos[id] || 0) + 1;
     saida.push(linha(origem, `${id}|${vistos[id]}`, dia, descricao, valor, titular));
   }
   if (!saida.length) throw new Error('O OFX não tem lançamentos.');
+  // Pagamento cancelado no mesmo dia: o dinheiro volta, e nem a saída nem a volta contam.
+  for (const volta of saida.filter((x) => x.tipo === 'ganho' && /pagamento( de contas)? cancelado/.test(semAcento(x.descricao)))) {
+    const alvo = saida.find((x) => x.tipo === 'gasto' && x.valor === volta.valor && x.data === volta.data);
+    if (alvo) for (const x of [alvo, volta]) { x.tipo = 'ignorar'; x.motivo = 'Pagamento devolvido'; }
+  }
   return saida;
 }
+// Alguns bancos gravam o acento codificado duas vezes ("AndrÃ©"). Desfaz só os pares que formam uma letra válida.
+const CP1252 = '\u20ac\u0081\u201a\u0192\u201e\u2026\u2020\u2021\u02c6\u2030\u0160\u2039\u0152\u008d\u017d\u008f\u0090\u2018\u2019\u201c\u201d\u2022\u2013\u2014\u02dc\u2122\u0161\u203a\u0153\u009d\u017e\u0178';
+const acentos = (t) => t.replace(/[\u00c2\u00c3]([\u0080-\u00bf]|[\u0152-\u2122])/g, (par, c) => {
+  const i = CP1252.indexOf(c), byte = i >= 0 ? 0x80 + i : c.charCodeAt(0);
+  return byte > 0xbf ? par : String.fromCharCode(((par.charCodeAt(0) & 0x1f) << 6) | (byte & 0x3f));
+});
 const campoOFX = (b, nome) => { const m = b.match(new RegExp(`<${nome}>([^<\\r\\n]*)`, 'i')); return m ? limpar(m[1]) || null : null; };
 const resumir = (t) => { let h = 5381; for (const c of t) h = ((h * 33) ^ c.charCodeAt(0)) >>> 0; return h.toString(36); };
 

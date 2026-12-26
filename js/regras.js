@@ -42,14 +42,14 @@ export function lerCSV(texto) {
 const temNome = (d, nome) => new RegExp([...nome].map((c) => (/[a-z]/.test(c) ? `[${c}?]` : /\s/.test(c) ? '\\s+' : '.')).join('')).test(d);
 export function classificar(descricao, valor, nomeTitular = '') {
   const d = semAcento(descricao), nomes = semAcento(nomeTitular).split(';').map((n) => n.trim()).filter((n) => n.length > 5);
-  if (/pagamento d[ae] fatura|pagamento recebido/.test(d)) return ['ignorar', 'Pagamento de fatura'];
+  if (/pagamento (minimo )?d[ae] fatura|pagamento recebido/.test(d)) return ['ignorar', 'Pagamento de fatura'];
   if (/^parcelamento de fatura/.test(d)) return ['ignorar', 'Fatura parcelada, compras já contadas'];
   if (/^(saldo em atraso|credito de atraso|valor pendente do mes anterior)/.test(d)) return ['ignorar', 'Saldo de fatura anterior'];
   if (/^(renegociacao de pendencias|efetivacao de acordo)/.test(d)) return ['ignorar', 'Dívida renegociada, compras já contadas'];
   if (/^(resgate|pagamento) de emprestimo/.test(d)) return ['ignorar', 'Pagamento de empréstimo'];
   if (/devolvid|estorno|reembolso/.test(d)) return ['ignorar', 'Devolução ou estorno'];
   if (/adicionado para pix no credito/.test(d)) return ['ignorar', 'Pix no crédito, contado na fatura'];
-  if (/deposito de emprestimo/.test(d)) return ['ignorar', 'Empréstimo recebido'];
+  if (/deposito de emprestimo|emprestimo pessoal creditado/.test(d)) return ['ignorar', 'Empréstimo recebido'];
   if (/aplicacao rdb|resgate rdb|resgate de? |aplicacao |dinheiro guardado|reserva de ipo|venda de cripto|saldo nuinvest/.test(d)) return ['ignorar', 'Aplicação ou resgate'];
   if (/transfer|pix/.test(d) && nomes.some((n) => temNome(d, n))) return ['ignorar', 'Entre contas próprias'];
   return [valor < 0 ? 'gasto' : 'ganho', null];
