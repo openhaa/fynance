@@ -59,9 +59,10 @@ Depois de 3 meses de atraso com uma empresa, a dívida mostra como negociar (`ba
 ## Interface
 Cores e logo seguem a identidade visual do Fynance; os tons ficam no começo de `styles.css`. Há tema claro e escuro, em `js/tema.js`; sem escolha salva, segue o aparelho. As barras têm a ponta inclinada das barras do logo.
 A revisão usou como guia [impeccable](https://github.com/pbakaus/impeccable), [unslop](https://github.com/heydamir/unslop) (Damir Sokolovsky, CC BY 4.0), [hallmark](https://github.com/Nutlope/hallmark) e [ui-ux-pro-max](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill). Fonte Figtree (OFL) e ícones Lucide (ISC), servidos pelo próprio site.
+Os logos das instituições ficam em `assets/logos` e a busca pelo nome, em `js/logos.js`. São marcas dos seus donos, usadas só para identificar cada conta.
 
 ## Testes
-- `node --test tests/regras.test.mjs tests/metricas.test.mjs tests/dryver.test.mjs tests/notas.test.mjs tests/painel.test.mjs tests/bancos.test.mjs tests/tags.test.mjs`
+- `node --test tests/regras.test.mjs tests/metricas.test.mjs tests/dryver.test.mjs tests/notas.test.mjs tests/painel.test.mjs tests/bancos.test.mjs tests/tags.test.mjs tests/logos.test.mjs`
 - `node tests/tela.test.mjs`, `node tests/tela-painel.test.mjs` e `node tests/tela-iniciante.test.mjs` (precisam do Playwright)
 - `psql -f tests/banco.sql` em um Postgres 16 vazio e descartável
 
