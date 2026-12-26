@@ -6,6 +6,12 @@ Controle financeiro familiar, item a item. Site estático (GitHub Pages) com log
 Cada controle pertence a quem o criou. O dono convida pessoas como administrador, só lançamento ou só leitura.
 As regras ficam no banco (`banco/`), com RLS em todas as tabelas. O repositório é público: nunca envie planilhas, extratos ou chaves secretas.
 
+## Quem está começando
+- **Conta:** quem recebe o convite cria a conta com e-mail e senha, sem mensagem de confirmação (`supabase/functions/criar-conta`, publicada com `verify_jwt` desligado). Recuperar a senha ainda depende de um SMTP próprio no Supabase, porque o e-mail padrão só chega a quem é da equipe do projeto.
+- **Modo simples:** menu curto, formulário com o essencial e três primeiros passos no Resumo. A tela Ajuda troca de modo, liga uma tela por vez e aumenta as letras (`js/tela-ajuda.js`). A escolha fica na conta da pessoa (`js/preferencias.js`).
+- **Explicações:** cada tela se explica na primeira visita, e o botão de interrogação repete (`js/guia.js`). Os textos ficam em `js/guia-textos.js`: tela nova ganha uma entrada lá, e o que já foi explicado em outra tela não se repete.
+- **Limite da IA:** por pessoa e por mês, 40 fotos ou páginas de nota, 20 perguntas e 300 nomes de itens. Gestor do site não tem limite. Os números ficam em `private.config` (`banco/021-convidados.sql`).
+
 ## Detalhado no lugar do genérico
 Extratos e faturas entram como transações genéricas. Quando a compra detalhada aparece, ela substitui a genérica (valor igual e até 3 dias de diferença).
 Se houver mais de uma compra possível, o lançamento vai para **Conferir**.
@@ -53,7 +59,7 @@ A revisão usou como guia [impeccable](https://github.com/pbakaus/impeccable), [
 
 ## Testes
 - `node --test tests/regras.test.mjs tests/metricas.test.mjs tests/dryver.test.mjs tests/notas.test.mjs tests/painel.test.mjs`
-- `node tests/tela.test.mjs` e `node tests/tela-painel.test.mjs` (precisam do Playwright)
+- `node tests/tela.test.mjs`, `node tests/tela-painel.test.mjs` e `node tests/tela-iniciante.test.mjs` (precisam do Playwright)
 - `psql -f tests/banco.sql` em um Postgres 16 vazio e descartável
 
 Inspirado no [broke](https://github.com/nextwork-projects/broke), da NextWork.

@@ -99,6 +99,11 @@ Deno.serve(async (req) => {
     if (!partes.length || partes.length > 8 || partes.some((p: { tipo?: string; data?: unknown }) => !TIPOS.includes(p?.tipo || "") || typeof p.data !== "string" || !p.data)) return resp({ erro: "Foto ou PDF inválido." }, 400);
     const hoje = /^\d{4}-\d{2}-\d{2}$/.test(corpo.hoje || "") ? corpo.hoje : new Date().toISOString().slice(0, 10);
 
+    // Limite mensal por pessoa, contado no banco (banco/021-convidados.sql).
+    const { data: cabe, error: semConta } = await sb.rpc("contar_ia", { tipo: "foto", quantos: partes.length });
+    if (semConta) throw new Error("limite de IA");
+    if (!cabe) return resp({ erro: "Você já usou as leituras de foto deste mês. O QR Code e a digitação continuam funcionando." }, 429);
+
     const r = await anthropic.beta.messages.parse({
       model: "claude-opus-5-6",
       max_tokens: 16000,

@@ -44,13 +44,13 @@ try {
   await p.getByRole('button', { name: 'Confirmar' }).click(); await p.getByText('Compras confirmadas (1)').click(); if (pasta) await p.screenshot({ path: `${pasta}/repasse-feito.png` });
   assert.deepEqual(await p.evaluate(() => R.filter((r) => r[0] === 'decidir_repasse').at(-1)[1]), { controle: 'c1', transferencia: 't8', compra: 't9', aceita: true });
   assert.deepEqual(await p.evaluate(() => { const g = T.gastos.find((x) => x.transacao_id === 't9'); return [g.descricao, g.categoria, g.subcategoria, g.tipo_custo, g.valor_unitario]; }), ['Tênis', 'Vestuário', 'Calçados', 'Variável', 59.4]);
-  await aba(p, 'Gastos'); await p.getByText('Bia, pela conta de Caio, Nubank').waitFor(); await aba(p, 'Ganhos'); assert.equal(await p.getByText('Ajuda', { exact: true }).count(), 0);
+  await aba(p, 'Gastos'); await p.getByText('Bia, pela conta de Caio, Nubank').waitFor(); await aba(p, 'Ganhos'); assert.equal(await p.locator('main').getByText('Ajuda', { exact: true }).count(), 0);
   await aba(p, 'Conferir'); await p.getByText('Compras confirmadas (1)').click(); await p.getByRole('button', { name: /Desfazer Loja RP/i }).click(); await p.getByText('Bia transferiu').waitFor(); await p.getByText('Vestuário · Calçados · custo variável').waitFor();
   await p.evaluate(() => { SUG.length = 0; T.transacoes = T.transacoes.filter((x) => !['t8', 't9'].includes(x.id)); T.ganhos = T.ganhos.filter((x) => x.id !== 'h8'); T.gastos = T.gastos.filter((x) => x.transacao_id !== 't9'); });
   await aba(p, 'Importar'); await p.getByLabel('Arquivos').setInputFiles({ name: 'x.csv', mimeType: 'text/csv', buffer: Buffer.from('Data,Valor,Identificador,Descrição\n05/03/2020,-10.50,x1,Compra\n') });
   await p.locator('main').getByRole('button', { name: 'Importar' }).click(); await p.getByText('1 registros novos').waitFor();
   if (pasta) await p.screenshot({ path: `${pasta}/dryver-entrar.png` });
-  await p.getByLabel('E-mail do Dryver').fill('pessoa@exemplo.com'); await p.getByLabel('Senha do Dryver').fill('errada'); await p.getByRole('button', { name: 'Conectar e coletar' }).click(); await p.getByText('E-mail ou senha do Dryver incorretos.').waitFor();
+  await p.getByText('usa o Dryver?').click(); await p.getByLabel('E-mail do Dryver').fill('pessoa@exemplo.com'); await p.getByLabel('Senha do Dryver').fill('errada'); await p.getByRole('button', { name: 'Conectar e coletar' }).click(); await p.getByText('E-mail ou senha do Dryver incorretos.').waitFor();
   await p.evaluate(() => { window.ESPERA = 600; }); await p.getByLabel('Senha do Dryver').fill('dryver'); await p.getByRole('button', { name: 'Conectar e coletar' }).click(); await p.getByText('1 corrida e 1 gasto lido').waitFor();
   assert.ok(await p.getByRole('button', { name: 'Coletando…' }).isDisabled()); if (pasta) { await p.locator('.coleta').scrollIntoViewIfNeeded(); await p.screenshot({ path: `${pasta}/dryver-andando.png` }); }
   await p.getByText('1 ganho novo, 1 gasto novo.').waitFor(); assert.match(await p.locator('.coleta table').innerText(), /Corridas Uber\s+\+1\s+1\s+R\$\s7,16/); assert.match(await p.locator('.entrou').innerText(), /Bolsão/);
