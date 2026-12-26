@@ -30,6 +30,9 @@ $$;
 create table private.tags_antes (tabela text not null, id uuid not null, categoria text, subcategoria text, etiqueta text, primary key (tabela, id));
 alter table private.tags_antes enable row level security;
 revoke all on private.tags_antes from public, anon, authenticated;
+-- As cópias antigas, criadas fora das migrações, ganham a mesma proteção. Já não dava para ler sem permissão.
+alter table if exists private.categorias_antes enable row level security;
+alter table if exists private.fgts_antes enable row level security;
 insert into private.tags_antes select 'gastos', id, categoria, subcategoria, etiqueta from public.gastos;
 insert into private.tags_antes (tabela, id, categoria) select 'ganhos', id, categoria from public.ganhos;
 
