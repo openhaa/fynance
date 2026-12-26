@@ -13,14 +13,27 @@ export function aplicarRegras(movs, regras) {
 // O texto da regra é o nome limpo do banco, para valer nas próximas faturas.
 export const textoRegra = (local) => semAcento(nomeLocal(local)).trim().slice(0, 120);
 
-// Lugares sem categoria, do que mais pesa para o que menos pesa. A sugestão vem do que a pessoa já lançou no mesmo lugar.
-export function semCategoria(movs, gastos, hoje, nomes = {}, desde = '0000') {
-  const votos = {}, r = new Map();
-  for (const g of gastos) { const v = votos[semAcento(g.local)] ||= {}; v[g.categoria] = (v[g.categoria] || 0) + Number(g.valor_total); }
+// O que falta em uma compra, na ordem em que os campos aparecem.
+export const faltando = (v, temSubcategoria = true) => [[v.local, 'local'], [v.descricao, 'o que foi'], [v.categoria, 'categoria'], [v.subcategoria || !temSubcategoria, 'subcategoria'], [v.tipo_custo, 'tipo de custo']].filter(([x]) => !String(x || '').trim()).map(([, nome]) => nome);
+
+// Como a pessoa costuma classificar um lugar: a categoria com pelo menos 60% do valor, no lançamento mais recente dela.
+export function classificacaoDoLocal(local, gastos) {
+  const n = semAcento(local).trim(), daqui = gastos.filter((g) => semAcento(g.local).trim() === n), votos = {}; let total = 0;
+  for (const g of daqui) { votos[g.categoria] = (votos[g.categoria] || 0) + Number(g.valor_total); total += Number(g.valor_total); }
+  const [melhor] = Object.entries(votos).sort((a, b) => b[1] - a[1]);
+  if (!melhor || melhor[1] < total * 0.6) return null;
+  return daqui.filter((g) => g.categoria === melhor[0]).reduce((a, g) => (g.data > a.data ? g : a));
+}
+
+// Lugares que só existem na fatura ou no extrato, do que mais pesa para o que menos pesa. "fora" são os lançamentos tratados em outra parte da tela.
+export function semDetalhe(movs, gastos, hoje, nomes = {}, desde = '0000', fora = new Set()) {
+  const r = new Map();
   for (const m of movs) {
-    if (m.detalhado || m.natureza !== 'gasto' || m.categoria !== 'Sem detalhe' || m.data > hoje || m.data < desde) continue;
+    if (m.detalhado || m.natureza !== 'gasto' || m.conferir || m.data > hoje || m.data < desde || fora.has(m.id)) continue;
     const texto = textoRegra(m.local); if (texto.length < 3) continue;
-    const g = r.get(texto) || { texto, nome: lugar(m, nomes), vezes: 0, total: 0, ultima: '' }; g.vezes++; g.total += Number(m.valor); if (m.data > g.ultima) g.ultima = m.data; r.set(texto, g);
+    const g = r.get(texto) || { texto, nome: lugar(m, nomes), categoria: m.regra || m.categoria !== 'Sem detalhe' ? m.categoria : null, total: 0, movs: [] }; g.total += Number(m.valor); g.movs.push(m); r.set(texto, g);
   }
-  return [...r.values()].map((g) => { const v = Object.entries(votos[semAcento(g.nome)] || {}).sort((a, b) => b[1] - a[1]), t = v.reduce((s, [, n]) => s + n, 0); return { ...g, total: Math.round(g.total * 100) / 100, sugestao: v.length && v[0][1] >= t * 0.6 ? v[0][0] : null }; }).sort((a, b) => b.total - a.total);
+  const memo = new Map(), porLocal = gastos.reduce((t, g) => { const k = semAcento(g.local).trim(); if (t.has(k)) t.get(k).push(g); else t.set(k, [g]); return t; }, new Map());
+  const sugerir = (nome) => { const k = semAcento(nome).trim(); if (!memo.has(k)) memo.set(k, classificacaoDoLocal(nome, porLocal.get(k) || [])?.categoria || null); return memo.get(k); };
+  return [...r.values()].map((g) => ({ ...g, vezes: g.movs.length, movs: g.movs.sort((a, b) => b.data.localeCompare(a.data)), total: Math.round(g.total * 100) / 100, sugestao: g.categoria ? null : sugerir(g.nome) })).sort((a, b) => b.total - a.total);
 }

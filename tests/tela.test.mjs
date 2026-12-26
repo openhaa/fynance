@@ -37,11 +37,16 @@ try {
   await p.waitForFunction(() => T.gastos.find((g) => g.id === 'g2').transacao_id === 't1');
   // Dinheiro de outra pessoa: confirma, a compra muda de nome e o ganho some; dá para desfazer.
   await p.getByText('Bia transferiu').waitFor(); await p.getByRole('heading', { name: 'Possíveis repetidos' }).waitFor({ state: 'detached' }); if (pasta) await p.screenshot({ path: `${pasta}/repasse.png` });
+  // A compra mostra tudo o que falta. Preenchida pela metade, não confirma; completa, grava o gasto junto com o par.
+  await p.getByText('Falta informar: o que foi, categoria, subcategoria e tipo de custo').waitFor(); const cartao = p.locator('.conferencias > li').first(); await cartao.getByLabel('O que foi').fill('Tênis'); await p.getByRole('button', { name: 'Confirmar' }).click(); await p.getByText('Falta informar: categoria e tipo de custo.').waitFor(); assert.equal(await p.evaluate(() => T.repasses.length), 0);
+  await cartao.getByLabel('Categoria', { exact: true }).selectOption('Vestuário'); await cartao.getByLabel('Subcategoria').selectOption('Calçados'); await cartao.getByLabel('Tipo de custo').selectOption('Variável'); await p.getByText('Tudo informado').waitFor();
+  if (pasta) for (const w of [390, 1200]) for (const t of ['claro', 'escuro']) { await p.setViewportSize({ width: w, height: 800 }); await p.evaluate((x) => TEMA.definir(x), t); await p.waitForTimeout(200); await p.screenshot({ path: `${pasta}/repasse-${t}-${w}.png`, fullPage: true }); }
   await p.getByRole('button', { name: 'Confirmar' }).click(); await p.getByText('Compras confirmadas (1)').click(); if (pasta) await p.screenshot({ path: `${pasta}/repasse-feito.png` });
   assert.deepEqual(await p.evaluate(() => R.filter((r) => r[0] === 'decidir_repasse').at(-1)[1]), { controle: 'c1', transferencia: 't8', compra: 't9', aceita: true });
+  assert.deepEqual(await p.evaluate(() => { const g = T.gastos.find((x) => x.transacao_id === 't9'); return [g.descricao, g.categoria, g.subcategoria, g.tipo_custo, g.valor_unitario]; }), ['Tênis', 'Vestuário', 'Calçados', 'Variável', 59.4]);
   await aba(p, 'Gastos'); await p.getByText('Bia, pela conta de Caio, Nubank').waitFor(); await aba(p, 'Ganhos'); assert.equal(await p.getByText('Ajuda', { exact: true }).count(), 0);
-  await aba(p, 'Conferir'); await p.getByText('Compras confirmadas (1)').click(); await p.getByRole('button', { name: 'Desfazer LOJA RP' }).click(); await p.getByText('Bia transferiu').waitFor();
-  await p.evaluate(() => { SUG.length = 0; T.transacoes = T.transacoes.filter((x) => !['t8', 't9'].includes(x.id)); T.ganhos = T.ganhos.filter((x) => x.id !== 'h8'); });
+  await aba(p, 'Conferir'); await p.getByText('Compras confirmadas (1)').click(); await p.getByRole('button', { name: /Desfazer Loja RP/i }).click(); await p.getByText('Bia transferiu').waitFor(); await p.getByText('Vestuário · Calçados · custo variável').waitFor();
+  await p.evaluate(() => { SUG.length = 0; T.transacoes = T.transacoes.filter((x) => !['t8', 't9'].includes(x.id)); T.ganhos = T.ganhos.filter((x) => x.id !== 'h8'); T.gastos = T.gastos.filter((x) => x.transacao_id !== 't9'); });
   await aba(p, 'Importar'); await p.getByLabel('Arquivos').setInputFiles({ name: 'x.csv', mimeType: 'text/csv', buffer: Buffer.from('Data,Valor,Identificador,Descrição\n05/03/2020,-10.50,x1,Compra\n') });
   await p.locator('main').getByRole('button', { name: 'Importar' }).click(); await p.getByText('1 registros novos').waitFor();
   if (pasta) await p.screenshot({ path: `${pasta}/dryver-entrar.png` });

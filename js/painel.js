@@ -65,7 +65,7 @@ const ordenar = (m) => [...m.values()].map((g) => ({ ...g, total: centavos(g.tot
 // Quem recebeu ou mandou o dinheiro. O genérico usa o nome limpo do banco e o apelido aprendido.
 export const lugar = (m, nomes = {}) => { if (m.detalhado) return m.local; const n = nomeLocal(m.local).replace(/^transfer[eê?]ncia recebida[^-]* - ([^-]+).*$/i, '$1').trim(); return nomes[semAcento(n)] || arrumar(n); };
 // Tira o prefixo do meio de pagamento, o número do CNPJ e as letras todas maiúsculas.
-const arrumar = (n) => { const s = n.replace(/^(paypal|ebw|ebn|dl|mp|pag|pg|iz|ec|htm|asa)\s*\*\s*/i, '').replace(/^\d{8,}\s+/, '') || n; return s === s.toUpperCase() && /[A-Z]{4}/.test(s) ? s.toLowerCase().replace(/(^|[\s*.-])(\p{L})/gu, (_, a, b) => a + b.toUpperCase()).replace(/ (D[aeo]s?|E|Em) /g, (x) => x.toLowerCase()) : s; };
+const arrumar = (n) => { const s = n.replace(/^(paypal|ebw|ebn|dl|mp|pag|pg|iz|ec|htm|asa)\s*\*\s*/i, '').replace(/^(\d{8,}|\d{2}\.\d{3}\.\d{3})\s+/, '') || n; return s === s.toUpperCase() && /[A-Z]{4}/.test(s) ? s.toLowerCase().replace(/(^|[\s*.-])(\p{L})/gu, (_, a, b) => a + b.toUpperCase()).replace(/ (D[aeo]s?|E|Em) /g, (x) => x.toLowerCase()) : s; };
 
 export function painel(movs, j, hoje, nomes = {}) {
   const ls = doPeriodo(movs, j.de, j.ate, hoje), antes = doPeriodo(movs, j.antesDe, j.antesAte, hoje), gastos = ls.filter((m) => m.natureza === 'gasto'), t = totais(ls), a = totais(antes);

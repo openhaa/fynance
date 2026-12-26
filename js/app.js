@@ -9,8 +9,9 @@ import { telaPainel } from './tela-painel.js';
 import { telaOrcamento } from './tela-orcamento.js';
 import { telaRecorrentes } from './tela-recorrentes.js';
 import { telaPlano } from './tela-plano.js';
-import { secaoCategorias } from './tela-categorizar.js';
+import { classificacao, linhaSubcategoria, precisaSub, secaoCategorias } from './tela-categorizar.js';
 import { janelaPerguntar } from './perguntar.js';
+import { DUVIDA, ficha, retirar } from './completar.js';
 import { aplicarRegras } from './regras-categoria.js';
 import { categorias } from './categorias.js';
 import { apelidos } from './metricas.js';
@@ -124,8 +125,12 @@ async function carregar() {
   for (const g of parcelados) if (g.parcela) (porId[g.id] ||= []).push(g);
   const emMeses = movs.flatMap((m) => (m.detalhado && m.natureza === 'gasto' && porId[m.id] ? porId[m.id].map((g) => ({ ...m, data: g.data, valor: g.valor_total, parcela: g.parcela })) : [m]));
   Object.assign(E, { empresas, contas, pagamentos, repasses, dividas, canais, negociacoes, orcamentos, metas, bens, saldos, regras_categoria, recorrentes_ocultos, ligacoes, nomes: apelidos(gastos), gastos, parcelados, ganhos, movs: aplicarRegras(emMeses, regras_categoria), membros, papel: membros.find((m) => m.user_id === E.usuario.id)?.papel });
-  E.transacoes = movs.some((m) => m.conferir) && podeEditar(E.papel) ? (await db.todos('transacoes', c, '*', { conferir: true })).filter((t) => t.conferir) : [];
-  E.sugestoes = podeEditar(E.papel) ? await db.sugerirRepasses(c) : [];
+  // O que a pessoa retirou por dúvida sai de todas as listas da tela Conferir.
+  const semLigacao = new Set(movs.filter((m) => !m.detalhado).map((m) => m.id)), edita = podeEditar(E.papel);
+  E.duvidas = edita ? (await db.todos('transacoes', c, 'id,data,descricao,valor', { motivo: DUVIDA })).filter((t) => semLigacao.has(t.id)) : [];
+  const fora = new Set(E.duvidas.map((t) => t.id));
+  E.transacoes = movs.some((m) => m.conferir) && edita ? (await db.todos('transacoes', c, '*', { conferir: true })).filter((t) => t.conferir && !fora.has(t.id)) : [];
+  E.sugestoes = edita ? (await db.sugerirRepasses(c)).filter((s) => !fora.has(s.compra_id)) : [];
 }
 // A compra paga com dinheiro de outra pessoa mostra quem mandou o dinheiro.
 function marcarRepasses(repasses, gastos, movs) {
@@ -343,9 +348,18 @@ function editar(tabela, l = null) {
 
 // Transferência recebida que parece cobrir uma compra. Nada muda até a pessoa confirmar o par.
 function telaRepasses() {
-  const decidir = (s, aceita) => async () => {
+  const decidir = (s, aceita, f, mov) => async () => {
+    const completa = aceita && f && !f.vazia();
+    if (completa) await f.salvar([mov]);
     await db.decidirRepasse(E.atual.id, s.transferencia_id, s.compra_id, aceita);
-    await recarregar(); avisar(aceita ? `Compra em nome de ${s.pessoa}.` : 'Par recusado.');
+    await recarregar(); avisar(!aceita ? 'Par recusado.' : f && !completa ? `Compra em nome de ${s.pessoa}. Os dados que faltam continuam pendentes.` : `Compra em nome de ${s.pessoa}.`);
+  };
+  // Compra que já tem gasto detalhado mostra o que foi informado; a que só existe no banco mostra os campos que faltam.
+  const cartao = (s) => {
+    const itens = E.gastos.filter((g) => g.transacao_id === s.compra_id), mov = itens.length ? null : E.movs.find((m) => !m.detalhado && m.id === s.compra_id), f = mov && ficha(E, mov);
+    return h('li', { class: 'painel' }, linha(`${s.pessoa} transferiu`, dataBR(s.data), s.valor), linha(s.compra_local, `${dataBR(s.compra_data)} · ${onde[s.compra_origem] || ''}`, s.compra_valor),
+      f ? f.el : itens.length > 0 && h('div', { class: 'ficha' }, h('ul', { class: 'lista' }, itens.map((g) => (precisaSub(E, g) ? linhaSubcategoria(E, [g], pecas()) : h('li', {}, h('span', { class: 'meio' }, g.descricao, h('small', {}, classificacao(g)))))))),
+      h('div', { class: 'acoes' }, h('button', { class: 'forte', onclick: (ev) => tentar(decidir(s, true, f, mov), ev.target) }, 'Confirmar'), h('button', { onclick: (ev) => tentar(decidir(s, false), ev.target) }, 'Não foi isso'), mov && botaoDuvida([mov])));
   };
   const linha = (nome, quando, valor) => h('div', { class: 'banco' }, h('span', { class: 'meio' }, nome, h('small', {}, quando)), h('span', { class: 'valor' }, reais(valor)));
   const onde = { fatura: 'no crédito', extrato: 'no extrato' };
@@ -353,15 +367,14 @@ function telaRepasses() {
     return h('li', {}, h('span', { class: 'meio' }, l?.local || 'Compra', h('small', {}, `${l ? `${dataBR(l.data)} · ` : ''}dinheiro de ${r.pessoa}`)),
       h('button', { 'aria-label': `Desfazer ${l?.local || 'compra'}`, onclick: (ev) => tentar(async () => { await db.decidirRepasse(E.atual.id, r.transferencia_id, r.compra_id, null); await recarregar(); }, ev.target) }, 'Desfazer')); };
   return [E.sugestoes.length > 0 && h('h2', {}, 'Dinheiro de outra pessoa'),
-    E.sugestoes.length > 0 && h('p', { class: 'explica' }, 'Estas transferências recebidas parecem cobrir uma compra sua. Ao confirmar, a transferência deixa de contar como ganho e a compra fica em nome de quem mandou o dinheiro.'),
-    E.sugestoes.length > 0 && h('ul', { class: 'conferencias' }, E.sugestoes.map((s) => h('li', { class: 'painel' },
-      linha(`${s.pessoa} transferiu`, dataBR(s.data), s.valor), linha(s.compra_local, `${dataBR(s.compra_data)} · ${onde[s.compra_origem] || ''}`, s.compra_valor),
-      h('div', { class: 'acoes' }, h('button', { class: 'forte', onclick: (ev) => tentar(decidir(s, true), ev.target) }, 'Confirmar'), h('button', { onclick: (ev) => tentar(decidir(s, false), ev.target) }, 'Não foi isso'))))),
+    E.sugestoes.length > 0 && h('p', { class: 'explica' }, 'Estas transferências recebidas parecem cobrir uma compra sua. Ao confirmar, a transferência deixa de contar como ganho e a compra fica em nome de quem mandou o dinheiro. Preencha também o que falta na compra. Se não lembrar, use Não sei o que é: ela sai daqui, mas o valor continua na soma.'),
+    E.sugestoes.length > 0 && h('ul', { class: 'conferencias' }, E.sugestoes.map(cartao)),
     E.repasses.length > 0 && h('details', { class: 'painel' }, h('summary', {}, `Compras confirmadas (${E.repasses.length})`), h('ul', { class: 'lista' }, E.repasses.map(desfazer)))].filter(Boolean);
 }
 
+const botaoDuvida = (movs) => h('button', { type: 'button', onclick: (ev) => tentar(async () => { await retirar(movs); await recarregar(); avisar('Retirado da conferência. O valor continua na soma.'); }, ev.target) }, DUVIDA);
 function telaConferir() {
-  return [cabecalho('Conferir'), ...telaRepasses(),  E.transacoes.length > 0 && h('h2', {}, 'Possíveis repetidos'), E.transacoes.length > 0 && h('p', { class: 'explica' }, 'Estes lançamentos da fatura ou do extrato podem ser uma compra que você já detalhou. Até você confirmar, os dois valores entram na soma. Escolha a certa para não contar em dobro.'),
+  return [cabecalho('Conferir'), sugestoes('d-item-conferir', unicos(E.gastos, 'descricao')), ...telaRepasses(), E.transacoes.length > 0 && h('h2', {}, 'Possíveis repetidos'), E.transacoes.length > 0 && h('p', { class: 'explica' }, 'Estes lançamentos da fatura ou do extrato podem ser uma compra que você já detalhou. Até você confirmar, os dois valores entram na soma. Escolha a certa para não contar em dobro.'),
     h('ul', { class: 'conferencias' }, E.transacoes.map((t) => {
       const tabela = t.tipo === 'ganho' ? 'ganhos' : 'gastos';
       // Compra dividida: quem procura a cobrança é cada parte, não os itens.
@@ -369,11 +382,15 @@ function telaConferir() {
       const grupos = Object.fromEntries(candidatos(t, [...E[tabela].filter((g) => !g.compra), ...partes]).map((g) => [g.ids[0] + g.ids.length, { ids: g.ids,
         rotulo: `${dataBR(g.data)} · ${g.local} · ${g.ids.length > 1 ? `${g.ids.length} itens` : g.descricao} · ${reais(g.total)}` }]));
       const s = escolha('Corresponde a', 'g', [['', 'Nenhuma: é outra compra'], ...Object.entries(grupos).map(([k, g]) => [k, g.rotulo])]);
-      return h('li', { class: 'painel' }, h('div', { class: 'banco' }, h('span', { class: 'meio' }, t.descricao, h('small', {}, dataBR(t.data))), h('span', { class: 'valor' }, reais(t.valor))), s,
-        h('button', { onclick: (ev) => tentar(async () => {
+      const mov = t.tipo === 'gasto' && E.movs.find((m) => !m.detalhado && m.id === t.id), f = mov && ficha(E, mov);
+      // Os campos só valem quando é outra compra: a que já existe tem os dados dela.
+      if (f) $('select', s).addEventListener('change', (ev) => { f.el.hidden = Boolean(ev.target.value); });
+      return h('li', { class: 'painel' }, h('div', { class: 'banco' }, h('span', { class: 'meio' }, t.descricao, h('small', {}, dataBR(t.data))), h('span', { class: 'valor' }, reais(t.valor))), s, f && f.el,
+        h('div', { class: 'acoes' }, h('button', { class: 'forte', onclick: (ev) => tentar(async () => {
+          if (f && !$('select', s).value && !f.vazia()) await f.salvar([mov]);
           for (const id of grupos[$('select', s).value]?.ids || []) await db.alterar(daParte.has(id) ? 'pagamentos' : tabela, id, { transacao_id: t.id });
           await db.alterar('transacoes', t.id, { conferir: false, revisado: true }); await recarregar();
-        }, ev.target) }, 'Confirmar'));
+        }, ev.target) }, 'Confirmar'), mov && botaoDuvida([mov])));
     })), ...secaoCategorias(E, pecas())].filter(Boolean);
 }
 

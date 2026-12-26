@@ -1,19 +1,65 @@
-// Dentro de Conferir: dá categoria ao que só existe na fatura ou no extrato. Cada escolha vira uma regra.
+// Dentro de Conferir: completa o que só existe na fatura ou no extrato. A categoria escolhida para um lugar vira uma regra.
 import * as db from './dados.js';
 import { h, botaoIcone } from './ui.js';
-import { reais, hojeISO, semAcento } from './regras.js';
-import { categorias } from './categorias.js';
-import { semCategoria } from './regras-categoria.js';
+import { dataBR, reais, hojeISO, semAcento } from './regras.js';
+import { categorias, subcategorias } from './categorias.js';
+import { semDetalhe } from './regras-categoria.js';
+import { DUVIDA, faltas, ficha, frase, retirar, voltar } from './completar.js';
 
-export function secaoCategorias(E, { tentar, recarregar, avisar, desenhar }) {
-  const hoje = hojeISO(), desde = E.categorizarTudo ? '0000' : `${Number(hoje.slice(0, 4)) - 1}${hoje.slice(4)}`, lista = semCategoria(E.movs, E.gastos, hoje, E.nomes, desde), ops = categorias([...E.gastos, ...E.regras_categoria]);
+export const classificacao = (g) => [g.categoria, g.subcategoria, `custo ${g.tipo_custo.toLowerCase()}`].filter(Boolean).join(' · ');
+export const precisaSub = (E, g) => !g.subcategoria && subcategorias(g.categoria, E.gastos).length > 0;
+const vezes = (n) => `${n} ${n === 1 ? 'vez' : 'vezes'}`;
+
+// Gastos iguais, já detalhados, em que só falta a subcategoria.
+export function linhaSubcategoria(E, gs, { tentar, recarregar, avisar }) {
+  const [g] = gs, s = h('select', { 'aria-label': `Subcategoria de ${g.descricao}`, onchange: () => s.value && tentar(async () => { await db.alterarVarios('gastos', gs.map((x) => x.id), { subcategoria: s.value }); await recarregar(); avisar(`Subcategoria salva: ${s.value}.`); }, s) },
+    h('option', { value: '' }, 'Escolha'), subcategorias(g.categoria, E.gastos).map((x) => h('option', { value: x }, x)));
+  return h('li', {}, h('span', { class: 'meio' }, g.descricao, h('small', {}, h('span', {}, classificacao(g)), h('span', {}, `${g.local}, ${dataBR(g.data)}`), h('span', {}, reais(gs.reduce((t, x) => t + Number(x.valor_total), 0))), gs.length > 1 && h('span', {}, vezes(gs.length))), h('small', { class: 'falta' }, frase(['subcategoria']))), s);
+}
+function secaoSubcategorias(E, pecas) {
+  const grupos = new Map();
+  for (const g of E.gastos) if (precisaSub(E, g)) { const k = `${semAcento(g.descricao)}|${semAcento(g.categoria)}`; if (grupos.has(k)) grupos.get(k).push(g); else grupos.set(k, [g]); }
+  if (!grupos.size) return null;
+  const lista = [...grupos.values()], limite = E.limiteSubcategorias || 15;
+  return h('details', { class: 'painel categorizar', open: Boolean(E.subcategoriasAbertas), ontoggle: (ev) => { E.subcategoriasAbertas = ev.target.open; } }, h('summary', {}, `Gastos sem subcategoria (${lista.length})`),
+    h('ul', { class: 'lista' }, lista.slice(0, limite).map((gs) => linhaSubcategoria(E, gs, pecas))),
+    lista.length > limite && h('button', { onclick: () => { E.limiteSubcategorias = limite + 30; pecas.desenhar(); } }, `Mostrar mais (${lista.length - limite})`));
+}
+
+export function secaoCategorias(E, pecas) {
+  const { tentar, recarregar, avisar, desenhar } = pecas, hoje = hojeISO(), desde = E.categorizarTudo ? '0000' : `${Number(hoje.slice(0, 4)) - 1}${hoje.slice(4)}`;
+  const fora = new Set([...E.duvidas.map((t) => t.id), ...E.sugestoes.map((s) => s.compra_id)]), lista = semDetalhe(E.movs, E.gastos, hoje, E.nomes, desde, fora), ops = categorias([...E.gastos, ...E.regras_categoria]);
   const limite = E.limiteCategorias || 15, visiveis = lista.slice(0, limite), prontas = lista.filter((l) => l.sugestao), total = lista.reduce((s, l) => s + l.total, 0);
-  const salvar = async (linhas) => { await db.gravar('regras_categoria', linhas.map((l) => ({ controle_id: E.atual.id, ...l })), 'controle_id,texto'); await recarregar(); avisar(linhas.length === 1 ? `Categoria salva: ${linhas[0].categoria}.` : `${linhas.length} lugares com categoria.`); };
-  const seletor = (l) => { const s = h('select', { 'aria-label': `Categoria de ${l.nome}`, onchange: () => s.value && tentar(() => salvar([{ texto: l.texto, categoria: s.value }]), s) }, h('option', { value: '' }, 'Escolha'), ops.map((c) => h('option', { value: c }, c))); return s; };
-  return [h('section', { class: 'painel categorizar' }, h('h2', {}, 'Lugares sem categoria'),
-    h('p', { class: 'fraco' }, lista.length ? `${lista.length} lugares somam ${reais(total)}${E.categorizarTudo ? '' : ' nos últimos 12 meses'}. A categoria escolhida vale para o passado e para as próximas faturas.` : 'Tudo que veio da fatura ou do extrato já tem categoria.'),
-    prontas.length > 0 && h('button', { class: 'forte', onclick: (ev) => tentar(() => salvar(prontas.map((l) => ({ texto: l.texto, categoria: l.sugestao }))), ev.target) }, `Aceitar ${prontas.length} ${prontas.length === 1 ? 'sugestão' : 'sugestões'}`),
-    lista.length > 0 && h('ul', { class: 'lista' }, visiveis.map((l) => h('li', {}, h('span', { class: 'meio' }, l.nome, h('small', {}, h('span', {}, `${l.vezes} ${l.vezes === 1 ? 'vez' : 'vezes'}`), h('span', {}, reais(l.total)), semAcento(l.nome) !== l.texto && h('span', {}, `no banco: ${l.texto}`)), l.sugestao && h('button', { class: 'link', 'aria-label': `Usar ${l.sugestao} em ${l.nome}`, onclick: (ev) => tentar(() => salvar([{ texto: l.texto, categoria: l.sugestao }]), ev.target) }, `Usar ${l.sugestao}`)), seletor(l)))),
+  const gravarRegras = (linhas) => db.gravar('regras_categoria', linhas.map((l) => ({ controle_id: E.atual.id, ...l })), 'controle_id,texto');
+  const salvar = async (linhas) => { await gravarRegras(linhas); await recarregar(); avisar(linhas.length === 1 ? `Categoria salva: ${linhas[0].categoria}.` : `${linhas.length} lugares com categoria.`); };
+  const seletor = (l) => { const s = h('select', { 'aria-label': `Categoria de ${l.nome}`, onchange: () => s.value && tentar(() => salvar([{ texto: l.texto, categoria: s.value }]), s) }, h('option', { value: '' }, 'Escolha'), (l.categoria && !ops.includes(l.categoria) ? [l.categoria, ...ops] : ops).map((c) => h('option', { value: c }, c))); s.value = l.categoria || ''; return s; };
+
+  // Aberto, mostra cada lançamento do lugar e todos os campos. A pessoa diz se vale para um ou para todos.
+  const abertura = (l) => {
+    const f = ficha(E, l.movs[0], l.texto), varios = l.movs.length > 1;
+    const vale = varios && h('select', {}, h('option', { value: '' }, 'Escolha'), h('option', { value: 'todos' }, `Todos os ${l.movs.length} lançamentos e a categoria das próximas faturas`), l.movs.map((m) => h('option', { value: m.id }, `Só ${dataBR(m.data)}, ${reais(m.valor)}`)));
+    const escolhidos = () => { if (!varios) return l.movs; if (!vale.value) throw new Error('Escolha para quais lançamentos vale.'); return vale.value === 'todos' ? l.movs : l.movs.filter((m) => m.id === vale.value); };
+    return h('div', { class: 'aberta' }, h('p', { class: 'fraco' }, `No banco: ${l.movs[0].local}${varios ? '' : `, ${dataBR(l.movs[0].data)}`}`), varios && h('label', {}, 'Vale para', vale), f.el,
+      h('div', { class: 'acoes' }, h('button', { class: 'forte', onclick: (ev) => tentar(async () => {
+        const movs = escolhidos(); await f.salvar(movs);
+        if (varios && vale.value === 'todos') await gravarRegras([{ texto: l.texto, categoria: f.dados.categoria }]);
+        E.completando = null; await recarregar(); avisar(movs.length === 1 ? 'Lançamento completo.' : `${movs.length} lançamentos completos.`);
+      }, ev.target) }, 'Salvar'), h('button', { onclick: (ev) => tentar(async () => { await retirar(escolhidos()); E.completando = null; await recarregar(); avisar('Retirado da conferência. O valor continua na soma.'); }, ev.target) }, DUVIDA)));
+  };
+  const linha = (l) => {
+    const aberta = E.completando === l.texto;
+    return h('li', {}, h('span', { class: 'meio' }, l.nome, h('small', {}, h('span', {}, vezes(l.vezes)), h('span', {}, reais(l.total)), semAcento(l.nome) !== l.texto && h('span', {}, `no banco: ${l.texto}`)),
+      !aberta && h('small', { class: 'falta' }, frase(faltas(E, { local: l.nome, categoria: l.categoria }))),
+      !aberta && l.sugestao && h('button', { class: 'link', 'aria-label': `Usar ${l.sugestao} em ${l.nome}`, onclick: (ev) => tentar(() => salvar([{ texto: l.texto, categoria: l.sugestao }]), ev.target) }, `Usar ${l.sugestao}`)),
+    !aberta && seletor(l), h('button', { 'data-foco': `completar-${l.movs[0].id}`, 'aria-expanded': String(aberta), 'aria-label': `${aberta ? 'Fechar' : 'Completar'} ${l.nome}`, onclick: () => { E.completando = aberta ? null : l.texto; desenhar(); } }, aberta ? 'Fechar' : 'Completar'), aberta && abertura(l));
+  };
+  return [h('section', { class: 'painel categorizar' }, h('h2', {}, 'Lançamentos incompletos'),
+    h('p', { class: 'fraco' }, lista.length ? `${lista.length} lugares somam ${reais(total)}${E.categorizarTudo ? '' : ' nos últimos 12 meses'}. Vieram da fatura ou do extrato sem os dados da compra. A categoria escolhida na lista vale para o passado e para as próximas faturas; em Completar, você informa o resto.` : 'Tudo que veio da fatura ou do extrato já está completo.'),
+    prontas.length > 0 && h('button', { class: 'forte', onclick: (ev) => tentar(() => salvar(prontas.map((l) => ({ texto: l.texto, categoria: l.sugestao }))), ev.target) }, `Aceitar ${prontas.length} ${prontas.length === 1 ? 'sugestão' : 'sugestões'} de categoria`),
+    lista.length > 0 && h('ul', { class: 'lista' }, visiveis.map(linha)),
     h('div', { class: 'acoes' }, lista.length > limite && h('button', { onclick: () => { E.limiteCategorias = limite + 30; desenhar(); } }, `Mostrar mais (${lista.length - limite})`), !E.categorizarTudo && h('button', { class: 'link', onclick: () => { E.categorizarTudo = true; desenhar(); } }, 'Incluir anos anteriores'))),
+  secaoSubcategorias(E, pecas),
+  E.duvidas.length > 0 && h('details', { class: 'painel categorizar' }, h('summary', {}, `Retirados por dúvida (${E.duvidas.length})`), h('p', { class: 'fraco' }, 'Continuam na soma dos gastos, sem detalhe.'), h('ul', { class: 'lista' }, E.duvidas.map((t) => h('li', {}, h('span', { class: 'meio' }, t.descricao, h('small', {}, h('span', {}, dataBR(t.data)), h('span', {}, reais(t.valor)))),
+    h('button', { 'aria-label': `Voltar ${t.descricao}`, onclick: (ev) => tentar(async () => { await voltar(t.id); await recarregar(); }, ev.target) }, 'Voltar'))))),
   E.regras_categoria.length > 0 && h('details', { class: 'painel dividas' }, h('summary', {}, `Regras salvas (${E.regras_categoria.length})`), h('ul', { class: 'lista' }, [...E.regras_categoria].sort((a, b) => a.texto.localeCompare(b.texto)).map((r) => h('li', {}, h('span', { class: 'meio' }, r.texto, h('small', {}, r.categoria)), botaoIcone('fechar', `Apagar regra ${r.texto}`, (ev) => tentar(async () => { await db.apagarOnde('regras_categoria', { controle_id: E.atual.id, texto: r.texto }); await recarregar(); }, ev.currentTarget))))))].filter(Boolean);
 }
