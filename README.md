@@ -49,7 +49,7 @@ Cada ligação é criada no banco de dados, com a data a partir da qual a coleta
 A coleta também traz a situação da conexão e o total das faturas fechadas (`banco/024-cartoes-e-faturas.sql`). Quando o banco pede a autorização de novo, a tela **Importar** e o sininho avisam.
 
 ## Cartões e avisos
-**Cartões** (`js/tela-cartoes.js`, contas em `js/faturas.js`) mostra a fatura de cada cartão, as parcelas já assumidas e as faturas seguintes. O fechamento e o vencimento são informados por cartão; sem o fechamento, vale 7 dias antes do vencimento. No Painel e em Gastos, as compras do cartão podem contar no mês da fatura: é só uma forma de ver, os lançamentos não mudam.
+**Cartões** (`js/tela-cartoes.js`, contas em `js/faturas.js`) mostra a fatura de cada cartão, as parcelas já assumidas e as faturas seguintes. A pilha segue a Carteira do iPhone: o cartão tocado sobe e os outros se juntam embaixo; as posições vêm do JavaScript e o movimento, do CSS. O fechamento e o vencimento são informados por cartão; sem o fechamento, vale 7 dias antes do vencimento. No Painel e em Gastos, as compras do cartão podem contar no mês da fatura: é só uma forma de ver, os lançamentos não mudam.
 O sininho (`js/sino.js`, regras em `js/avisos.js`) reúne avisos e dicas. O olho esconde os valores na tela, só naquele aparelho.
 
 ## Dívidas
