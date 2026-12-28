@@ -133,3 +133,11 @@ export function faturasAtuais(cartoes, movs, futuras, hoje, doBanco = () => []) 
     return { ...c, situacao: 'fechada', ...periodoDaFatura(passada, c), vence: venceBanco, total: vale ? info.total : somado, informada: vale, aberta: umaAberta };
   }).sort((a, b) => b.total - a.total);
 }
+// O que compõe a fatura atual de um cartão, da compra mais nova para a mais antiga, com as parcelas que ainda vão cair nela.
+export function comprasDaFatura(c, cartoes, movs, futuras) {
+  const doCartao = achar(cartoes), eu = chave(c.pessoa, c.instituicao), meu = (x) => x && chave(x.pessoa, x.instituicao) === eu, r = [];
+  for (const m of movs) if (m.natureza === 'gasto' && !m.a_pagar && m.data >= c.de && m.data <= c.ate) for (const f of fatias(m)) if (meu(doCartao(f))) r.push({ mov: m, data: m.data, valor: f.valor, tag: m.tags?.[0] || 'Sem detalhe', prevista: false });
+  r.sort((a, b) => b.data.localeCompare(a.data));
+  if (c.vence) for (const x of futuras) if (!x.detalhada && meu(x.cartao) && x.mes === c.vence.slice(0, 7)) r.push({ nome: x.nome, parcela: x.parcela, valor: x.valor, tag: 'Sem detalhe', prevista: true });
+  return r;
+}

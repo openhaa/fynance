@@ -27,8 +27,8 @@ export const PASSOS = {
     { id: 'ga-2', alvo: '.busca', titulo: 'Procure uma compra', texto: 'Digite o nome do produto, da loja ou do assunto. Por exemplo: mercado.' },
     { id: 'ga-3', alvo: '.mais-filtros', titulo: 'Filtros', texto: 'Para ver só um tipo de gasto, só uma pessoa ou só um cartão.' }] },
   cartoes: { passos: [
-    { id: 'ct-1', alvo: '.cartao-credito', titulo: 'A fatura de cada cartão', texto: 'Mostra quanto a fatura já soma, quando fecha e quando vence. Toque no valor para ver as compras.' },
-    { id: 'ct-2', alvo: '.cartao-credito .so-icone', titulo: 'Confira os dias', texto: 'No lápis, informe o vencimento e o fechamento que estão na sua fatura. Sem eles, a conta não fica certa.' },
+    { id: 'ct-1', alvo: '.carteira', titulo: 'Seus cartões, como na carteira', texto: 'Toque em um cartão para ver a fatura, os dias e as compras dele. Toque nele de novo para voltar a todos.' },
+    { id: 'ct-2', alvo: '.detalhe-cartao .so-icone', titulo: 'Confira os dias', texto: 'No lápis, informe o vencimento e o fechamento que estão na sua fatura. Sem eles, a conta não fica certa.' },
     { id: 'ct-3', alvo: '.proxima-fatura', titulo: 'O que já está comprometido', texto: 'São as parcelas de compras que você já fez e que vão cair na próxima fatura.' }] },
   ganhos: { passos: [
     { id: 'gh-1', alvo: ['.cabecalho .forte', T], titulo: 'Ganhos: o dinheiro que entra', texto: 'Anote aqui salário, bicos, vendas e ajuda da família. Sem isso, o Resumo não sabe quanto sobrou.' }, mes, editar] },

@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { cartoesDe, diaDoBanco, doBanco, fatias, faturaDe, faturasAtuais, noMesDaFatura, origemDe, parcelasFuturas, periodoDaFatura, porMeio, proximasFaturas } from '../js/faturas.js';
+import { cartoesDe, comprasDaFatura, diaDoBanco, doBanco, fatias, faturaDe, faturasAtuais, noMesDaFatura, origemDe, parcelasFuturas, periodoDaFatura, porMeio, proximasFaturas } from '../js/faturas.js';
 import { arquivoTag } from '../js/icones-tag.js'; import { CATEGORIAS, categoriasGanhos } from '../js/categorias.js'; import { access } from 'node:fs/promises';
 const HOJE = '2026-03-10', AZUL = { pessoa: 'Bia', instituicao: 'Banco Azul', vencimento: 13, fechamento: 6 }, VERDE = { pessoa: 'Bia', instituicao: 'Banco Verde', vencimento: 5, fechamento: 28 }; let n = 0;
 const f = (data, valor, local, x = {}) => ({ id: `f${++n}`, natureza: 'gasto', data, valor, local, descricao: local, categoria: 'Sem detalhe', detalhado: false, origem: 'fatura', pagador: 'Bia', instituicao: 'Banco Azul', ...x });
@@ -41,6 +41,12 @@ test('fatura aberta, fechada e total informado pelo banco', () => {
   assert.deepEqual([um([]).situacao, um([]).vence, um([]).total, um([]).aberta.total], ['fechada', '2026-03-13', 120, 30]);
   assert.deepEqual([um([{ vence: '2026-03-16', total: 133 }]).total, um([{ vence: '2026-03-16', total: 133 }]).vence], [133, '2026-03-16']); assert.equal(um([{ vence: '2026-03-13', total: 13300 }]).total, 120);
   const [x] = faturasAtuais([AZUL], movs, [], '2026-03-20'); assert.deepEqual([x.situacao, x.vence, x.total, x.fecha], ['aberta', '2026-04-13', 30, '2026-04-06']); assert.equal(faturasAtuais([{ ...AZUL, vencimento: null }], movs, [], HOJE)[0].total, 50);
+});
+test('as compras mostradas somam o total da fatura', () => {
+  const movs = [f('2026-02-10', 100, 'A'), f('2026-03-05', 20, 'B'), f('2026-03-07', 30, 'C')], [x] = faturasAtuais([AZUL], movs, [], HOJE), l = comprasDaFatura(x, [AZUL], movs, []);
+  assert.deepEqual(l.map((y) => y.valor), [20, 100]); assert.equal(l.reduce((s, y) => s + y.valor, 0), x.total);
+  assert.deepEqual(comprasDaFatura({ ...x, instituicao: 'Outro' }, [AZUL], movs, []), []);
+  const vem = [{ nome: 'D', parcela: '2/3', valor: 7, mes: '2026-03', cartao: AZUL, detalhada: false }], [y] = faturasAtuais([AZUL], movs, vem, HOJE), m = comprasDaFatura(y, [AZUL], movs, vem); assert.equal(m.at(-1).prevista, true); assert.equal(m.reduce((s, z) => s + z.valor, 0), y.total);
 });
 test('toda tag principal tem ícone, e o arquivo existe', async () => {
   for (const t of [...Object.keys(CATEGORIAS), ...categoriasGanhos([]), 'Sem detalhe']) assert.notEqual(arquivoTag(t), 'etiqueta', t);
