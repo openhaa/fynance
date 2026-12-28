@@ -42,6 +42,10 @@ test('fatura aberta, fechada e total informado pelo banco', () => {
   assert.deepEqual([um([{ vence: '2026-03-16', total: 133 }]).total, um([{ vence: '2026-03-16', total: 133 }]).vence], [133, '2026-03-16']); assert.equal(um([{ vence: '2026-03-13', total: 13300 }]).total, 120);
   const [x] = faturasAtuais([AZUL], movs, [], '2026-03-20'); assert.deepEqual([x.situacao, x.vence, x.total, x.fecha], ['aberta', '2026-04-13', 30, '2026-04-06']); assert.equal(faturasAtuais([{ ...AZUL, vencimento: null }], movs, [], HOJE)[0].total, 50);
 });
+test('fatura anterior, para comparar', () => {
+  const movs = [f('2026-01-10', 80, 'A'), f('2026-02-10', 100, 'B'), f('2026-03-07', 30, 'C')], de = (hoje, banco = []) => faturasAtuais([AZUL], movs, [], hoje, () => banco)[0].anterior;
+  assert.equal(de(HOJE), 80); assert.equal(de('2026-03-20'), 100); assert.equal(de('2026-03-20', [{ vence: '2026-03-13', total: 104 }]), 104); assert.equal(de('2026-03-20', [{ vence: '2026-03-13', total: 10400 }]), 100); assert.equal(de('2026-02-20'), 80); assert.equal(de('2026-02-10'), null);
+});
 test('as compras mostradas somam o total da fatura', () => {
   const movs = [f('2026-02-10', 100, 'A'), f('2026-03-05', 20, 'B'), f('2026-03-07', 30, 'C')], [x] = faturasAtuais([AZUL], movs, [], HOJE), l = comprasDaFatura(x, [AZUL], movs, []);
   assert.deepEqual(l.map((y) => y.valor), [20, 100]); assert.equal(l.reduce((s, y) => s + y.valor, 0), x.total);

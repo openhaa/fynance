@@ -51,14 +51,14 @@ export function telaPainel(E, { cabecalho, desenhar, irPara, perguntar, escolha 
 
   return [topo, filtros, h('p', { class: 'fraco periodo-lido' }, periodo, j.antesDe && p.antes && `, comparado com ${dataBR(j.antesDe)} a ${dataBR(j.antesAte)}`, E.porFatura && `. As compras no cartão contam no mês em que a fatura vence${semData.length ? `, menos as de ${semData.map((c) => c.instituicao).join(' e ')}, sem dia de vencimento informado` : ''}.`),
     h('div', { class: 'cartoes-numero' },
-      numero('Ganhos', reais(p.ganhos), p.antes && diferenca(p.ganhos, p.antes.ganhos, true), P.banco && 'só os que têm banco informado'),
+      numero('Ganhos', reais(p.ganhos), p.antes && diferenca(p.ganhos, p.antes.ganhos, { subirEBom: true }), P.banco && 'só os que têm banco informado'),
       numero('Gastos', reais(p.gastos), p.antes && diferenca(p.gastos, p.antes.gastos)),
       numero(p.sobra < 0 ? 'Faltou' : 'Sobrou', reais(Math.abs(p.sobra)), p.ganhos > 0 && p.sobra > 0 ? h('span', { class: 'dif' }, `${Math.round((p.sobra / p.ganhos) * 100)}% do que entrou`) : null, null, p.sobra < 0 ? 'alerta' : null),
       numero('Gasto por dia', reais(p.porDia), p.antes && h('span', { class: 'dif' }, 'média do período'))),
     semDado ? h('div', { class: 'vazio' }, h('h2', {}, 'Nada lançado neste período'), h('p', {}, 'Escolha outro período.')) : [
       quadroPainel('Ganhos e gastos', `Total ${cadaPasso}`, legenda(SERIES), colunas({ rotulo: `Ganhos e gastos ${cadaPasso}`, series: SERIES, dados: p.fluxo.linhas.map((l) => ({ rotulo: nomePasso(l), titulo: tituloPasso(l), valores: [l.ganhos, l.gastos] })) }),
         emTabela(['Período', 'Ganhos', 'Gastos', 'Sobra'], p.fluxo.linhas.map((l) => [tituloPasso(l), reais(l.ganhos), reais(l.gastos), reais(l.ganhos - l.gastos)]))),
-      quadroPainel('Para onde foi o dinheiro', `${todas ? 'Um gasto entra em cada uma das suas tags, então a soma passa de 100%.' : 'Cada gasto conta uma vez, na primeira tag.'}${p.antes ? ' A seta compara com o período anterior.' : ''} Toque para ver os gastos.`, trocaTags(), cartoesTag(cats, p.gastos, (c) => ver(c.nome)),
+      quadroPainel('Para onde foi o dinheiro', `${todas ? 'Um gasto entra em cada uma das suas tags, então a soma passa de 100%.' : 'Cada gasto conta uma vez, na primeira tag.'}${p.antes ? ` A porcentagem compara com ${E.porFatura ? 'as faturas do período anterior' : 'o período anterior'}.` : ''} Toque para ver os gastos.`, trocaTags(), cartoesTag(cats, p.gastos, (c) => ver(c.nome)),
           listaTags.length > 12 && h('button', { class: 'link', onclick: () => { E.painelTodas = !E.painelTodas; desenhar(); } }, E.painelTodas ? 'Mostrar menos' : `Mostrar todas as ${listaTags.length}`),
           p.tipos.sem > 0 && podeEditar(E.papel) && h('button', { class: 'link', onclick: () => irPara('conferir') }, 'Dar tags ao que está sem detalhe')),
       h('div', { class: 'duas iguais' },
@@ -78,7 +78,7 @@ export function telaPainel(E, { cabecalho, desenhar, irPara, perguntar, escolha 
         quadroPainel('Gasto por dia da semana', 'Média de cada dia, sem as contas fixas', colunas({ rotulo: 'Gasto médio por dia da semana', altura: 200, series: [{ nome: 'Média', classe: 'gastos' }], dados: p.semana.map((v, i) => ({ rotulo: DIAS[i], titulo: DIAS_TODOS[i], valores: [v] })) }), emTabela(['Dia', 'Média'], p.semana.map((v, i) => [DIAS_TODOS[i], reais(v)]))),
         quadroPainel('Maiores gastos', null, h('ul', { class: 'lista' }, p.maiores.slice(0, 5).map((m) => h('li', {}, h('span', { class: 'meio' }, m.nome, h('small', {}, h('span', {}, dataBR(m.data)), h('span', {}, m.local), h('span', {}, m.categoria))), h('span', { class: 'valor' }, reais(m.valor)))))))],
     quadroPainel('Revisão da semana', `Últimos 7 dias, desde ${diaMes(s.de)}`, h('div', { class: 'numeros' },
-      h('div', {}, 'Gasto na semana', h('b', {}, reais(s.total)), diferenca(s.total, s.media)), h('div', {}, 'Média das 4 anteriores', h('b', {}, reais(s.media))), h('div', {}, 'Vence em 7 dias', h('b', {}, reais(s.vence.total)), h('small', {}, `${s.vence.n} ${s.vence.n === 1 ? 'conta' : 'contas'}`))),
+      h('div', {}, 'Gasto na semana', h('b', {}, reais(s.total)), diferenca(s.total, s.media, { contra: 'vs média' })), h('div', {}, 'Média das 4 anteriores', h('b', {}, reais(s.media))), h('div', {}, 'Vence em 7 dias', h('b', {}, reais(s.vence.total)), h('small', {}, `${s.vence.n} ${s.vence.n === 1 ? 'conta' : 'contas'}`))),
       s.altas.length > 0 && h('ul', { class: 'lista' }, s.altas.map((a) => h('li', {}, h('span', { class: 'meio' }, a.nome, h('small', {}, `costuma ser ${reais(a.media)} por semana`)), h('span', { class: 'valor' }, reais(a.valor))))),
       atraso.length > 0 && h('button', { class: 'link', onclick: () => irPara('resumo') }, `${atraso.length} ${atraso.length === 1 ? 'conta vencida' : 'contas vencidas'} para pagar`))].flat();
 }

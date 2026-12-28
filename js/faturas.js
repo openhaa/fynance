@@ -126,11 +126,13 @@ export function faturasAtuais(cartoes, movs, futuras, hoje, doBanco = () => []) 
     if (!c.vencimento) { const mes = hoje.slice(0, 7); return { ...c, situacao: 'sem-data', total: soma((f) => f.data.startsWith(mes) && f.data <= hoje), de: `${mes}-01`, ate: hoje }; }
     const conta = (vence) => { const p = periodoDaFatura(vence, c), vem = futuras.filter((x) => !x.detalhada && x.cartao === c && x.mes === vence.slice(0, 7)); return centavos(soma((f) => f.data >= p.de && f.data <= p.ate) + vem.reduce((s, x) => s + x.valor, 0)); };
     const aberta = faturaDe(hoje, c), passada = noMes(mesMais(aberta.slice(0, 7), -1), Number(c.vencimento)), info = doBanco(c).find((b) => b.vence.slice(0, 7) === passada.slice(0, 7)), venceBanco = info?.vence || passada;
+    // A fatura anterior, para comparar: a do banco, quando ele informa um total que faz sentido.
+    const antesDe = (vence) => { const v = noMes(mesMais(vence.slice(0, 7), -1), Number(c.vencimento)), s = conta(v), b = doBanco(c).find((x) => x.vence.slice(0, 7) === v.slice(0, 7))?.total; return (b != null && (!s || (b < s * 10 && b > s / 10)) ? b : s) || null; };
     const umaAberta = { vence: aberta, total: conta(aberta), ...periodoDaFatura(aberta, c) };
-    if (venceBanco < hoje) return { ...c, situacao: 'aberta', ...umaAberta };
+    if (venceBanco < hoje) return { ...c, situacao: 'aberta', ...umaAberta, anterior: antesDe(aberta) };
     // Total do banco muito longe da soma das compras é sinal de leitura errada: vale a soma.
     const somado = conta(passada), vale = info?.total != null && (!somado || (info.total < somado * 10 && info.total > somado / 10));
-    return { ...c, situacao: 'fechada', ...periodoDaFatura(passada, c), vence: venceBanco, total: vale ? info.total : somado, informada: vale, aberta: umaAberta };
+    return { ...c, situacao: 'fechada', ...periodoDaFatura(passada, c), vence: venceBanco, total: vale ? info.total : somado, informada: vale, aberta: umaAberta, anterior: antesDe(passada) };
   }).sort((a, b) => b.total - a.total);
 }
 // O que compõe a fatura atual de um cartão, da compra mais nova para a mais antiga, com as parcelas que ainda vão cair nela.

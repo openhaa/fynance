@@ -132,3 +132,7 @@ test('OFX: desfaz acento codificado duas vezes, reconhece a pessoa e anula pagam
   assert.deepEqual(r.slice(1, 5).map((x) => x.motivo), ['Pagamento devolvido', 'Pagamento devolvido', 'Pagamento de fatura', 'Empréstimo recebido']);
   assert.deepEqual([r[5].tipo, r[5].descricao], ['gasto', 'Padaria Ã - Compra']);
 });
+test('no mês da fatura, compara com a fatura anterior inteira', () => {
+  const ls = [g('2026-02-01', 10), g('2026-02-28', 90, { comprada: '2026-02-10' }), g('2026-02-28', 500), g('2026-03-15', 50, { comprada: '2026-03-02' })], p = painel(ls, janelaPainel('mes', HOJE, ls), HOJE);
+  assert.equal(p.categorias[0].antes, 100); assert.equal(p.antes.gastos, 100); assert.equal(p.categorias[0].total, 50);
+});

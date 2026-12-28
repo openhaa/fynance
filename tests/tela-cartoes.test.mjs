@@ -27,6 +27,9 @@ try {
   // Painel: cartões por tag com ícone, meio de pagamento e filtro por banco.
   await aba(p, 'Painel'); const cartao = p.locator('.cartoes-tag li').filter({ hasText: 'Transporte' }); await cartao.getByText(/6 compras/).waitFor();
   assert.ok(await cartao.locator('img').evaluate((i) => i.decode().then(() => i.naturalWidth > 0 && /transporte\.webp$/.test(i.src)))); await p.getByRole('heading', { name: 'Cartão ou conta' }).waitFor(); await conferirTela(p, 'painel-tags');
+  // Contra o período anterior: vermelho acima, verde abaixo ou igual, "novo" sem nada antes.
+  await p.getByRole('button', { name: 'Este mês' }).click(); const contra = (tag) => p.locator('.cartoes-tag li').filter({ hasText: tag }).locator('.dif').evaluate((x) => [x.innerText.replace(/\s+/g, ' ').trim(), x.classList.contains('ruim')]);
+  assert.deepEqual(await contra('Transporte'), ['▲ subiu 133% vs anterior', true]); assert.deepEqual(await contra('Alimentação'), ['▼ caiu 5% vs anterior', false]); assert.deepEqual(await contra('Pets'), ['▼ igual, 0% vs anterior', false]); assert.deepEqual(await contra('Juros e tarifas'), ['novo', true]); await conferirTela(p, 'porcentagem'); await p.getByRole('button', { name: '12 meses' }).click();
   await p.locator('[name=p-banco]').selectOption('Itaú'); assert.equal(await p.locator('.cartoes-tag li').filter({ hasText: 'Transporte' }).count(), 0); assert.equal(await p.locator('.cartoes-tag li').count(), 3);
   await p.locator('.cartoes-tag li').filter({ hasText: 'Pets' }).getByRole('button').click(); await p.getByText('6 lançamentos').waitFor(); await aba(p, 'Painel'); await p.locator('[name=p-banco]').selectOption('');
 
@@ -47,7 +50,7 @@ try {
   // O cartão tocado sobe e os outros se juntam embaixo, sem refazer a pilha.
   await p.locator('.carteira').evaluate((x) => { x.dataset.mesma = 'sim'; }); await nubank.click({ position: { x: 150, y: 25 } }); assert.ok(await p.evaluate(() => document.getAnimations().some((a) => a.effect.target.matches('.cartao-credito')))); await detalhe.getByRole('heading', { name: 'Nubank' }).waitFor(); await parado();
   const alto = Math.round((await p.locator('.escolhido').boundingBox()).height); assert.deepEqual(await lugares(), { 'C6 Bank': alto + 16, Nubank: 0 }); assert.equal(await p.locator('.carteira').getAttribute('data-mesma'), 'sim'); assert.equal(await nubank.getAttribute('aria-pressed'), 'true'); assert.ok(await c6.isDisabled());
-  await parcelas.getByText('parcela 3/6').waitFor(); assert.equal(await parcelas.getByText('parcela 4/10').count(), 0);
+  await detalhe.getByText('vs fatura anterior').waitFor(); await parcelas.getByText('parcela 3/6').waitFor(); assert.equal(await parcelas.getByText('parcela 4/10').count(), 0);
   // Tocar no monte abre o leque; tocar no próprio cartão também.
   await leque.click(); await parado(); assert.deepEqual(await lugares(), { Nubank: 0, 'C6 Bank': 60 }); await c6.click(); await parado(); assert.equal((await lugares())['C6 Bank'], 0); await c6.click(); await detalhe.getByRole('heading', { name: 'Todos os cartões' }).waitFor(); await c6.press('Enter');
   await detalhe.getByText('Informe o vencimento no lápis').waitFor(); await p.getByRole('button', { name: 'Mudar os dias da fatura do C6 Bank de Bia' }).click(); await p.getByLabel('Dia do fechamento').fill('6'); await p.getByRole('button', { name: 'Salvar' }).click(); await p.getByText('Informe o dia do vencimento.').waitFor(); await p.getByLabel('Dia do vencimento').fill('13');
