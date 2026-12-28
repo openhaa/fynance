@@ -236,7 +236,7 @@ summary{cursor:pointer;padding:10px 0;color:var(--roxo-texto);font-weight:500}
 .cartao>*+*{margin-top:12px}.cartao>h2+.fraco{margin-top:-8px;margin-bottom:0}main>.painel+.painel,main>.duas+.painel,main>.cartoes-numero+.painel{margin-top:16px}
 .periodo{align-items:end}.periodo .datas{display:flex;gap:12px}.rolagem{max-width:100%;overflow-x:auto;scrollbar-width:none}.rolagem button{flex:0 0 auto}.periodo-lido{margin:8px 0 16px}
 .cartoes-numero{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.numero{display:grid;gap:2px;align-content:start;padding:16px}.numero b{font-size:1.25rem;line-height:1.3;overflow-wrap:anywhere}
-.dif{display:inline-flex;align-items:center;gap:4px;font-size:.875rem;color:var(--fraco)}.dif .icone{width:16px;height:16px}.dif.boa{color:var(--verde)}.dif.ruim{color:var(--alerta)}
+.dif{display:inline-flex;align-items:center;gap:4px;font-size:.875rem;color:var(--fraco)}.dif .icone{width:16px;height:16px}.dif.boa{color:var(--verde)}.dif.ruim{color:var(--erro)}
 .ganhos{--serie:var(--verde-marca)}.gastos{--serie:var(--roxo-marca)}.claro-roxo{--serie:color-mix(in srgb,var(--roxo-marca) 45%,var(--painel))}.neutro{--serie:var(--fraco)}
 .legenda{display:flex;flex-wrap:wrap;gap:4px 20px;font-size:.875rem;color:var(--fraco)}
 .amostra::before{content:"";display:inline-block;width:10px;height:12px;margin-right:8px;vertical-align:-1px;border-radius:2px;background:var(--serie)}.amostra.fina::before{height:3px;width:14px;vertical-align:4px}
@@ -339,7 +339,7 @@ a.botao.centro{justify-content:center}
 .pe-cartao{display:flex;justify-content:space-between;gap:12px;font-size:.875rem}.pe-cartao span+span{text-align:right}.pe-cartao b{display:block;font-size:1rem}
 .grande{font-size:1.75rem;font-weight:600;line-height:1.3;margin:8px 0}
 .titulo-detalhe{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}.titulo-detalhe h2{margin:0}.titulo-detalhe small{display:block;font-weight:400;color:var(--fraco)}.titulo-detalhe .so-icone{margin:-8px -8px 0 0}.detalhe-cartao>.fraco{margin-top:12px}.detalhe-cartao .grande{margin-top:0}
-.dias-fatura{display:flex;flex-wrap:wrap;gap:8px 28px;margin:0 0 12px}.dias-fatura dt{color:var(--fraco);font-size:.875rem}.dias-fatura dd{margin:0;font-weight:600}.detalhe-cartao h3{margin:16px 0 0;font-size:1rem}.ver-compras{width:100%;margin-top:12px}.parcelas-cartao{margin-top:16px}
+.dias-fatura{display:flex;flex-wrap:wrap;gap:8px 28px;margin:12px 0}.dias-fatura dt{color:var(--fraco);font-size:.875rem}.dias-fatura dd{margin:0;font-weight:600}.detalhe-cartao h3{margin:16px 0 0;font-size:1rem}.ver-compras{width:100%;margin-top:12px}.parcelas-cartao{margin-top:16px}
 @keyframes chegar{from{opacity:0;transform:translateY(8px)}}.chegando{animation:chegar .35s var(--curva) both}
 @media(min-width:960px){header{grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:16px 8px}header .troca-controle{grid-column:1/-1;grid-row:2}.marca-fynance{gap:6px}.casca .marca-fynance img:last-child{width:88px;height:auto}.botoes-topo{gap:0}.botoes-topo button{width:36px}.cartoes-tag{grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}}
 @media(max-width:480px){header{gap:8px;padding-inline:12px}.casca .marca-fynance img:last-child{display:none}.troca-controle{flex:1 1 auto}}

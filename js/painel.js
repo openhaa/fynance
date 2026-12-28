@@ -69,8 +69,10 @@ export const lugar = (m, nomes = {}) => { if (m.detalhado) return m.local; const
 // Tira o prefixo do meio de pagamento, o número do CNPJ e as letras todas maiúsculas.
 const arrumar = (n) => { const s = n.replace(/^(paypal|ebw|ebn|dl|mp|pag|pg|iz|ec|htm|asa)\s*\*\s*/i, '').replace(/^(\d{8,}|\d{2}\.\d{3}\.\d{3})\s+/, '') || n; return s === s.toUpperCase() && /[A-Z]{4}/.test(s) ? s.toLowerCase().replace(/(^|[\s*.-])(\p{L})/gu, (_, a, b) => a + b.toUpperCase()).replace(/ (D[aeo]s?|E|Em) /g, (x) => x.toLowerCase()) : s; };
 
+// No modo "mês da fatura", a fatura do mês atual já conta inteira. A do mês comparado também, mesmo que vença depois do mesmo dia.
+const faturaInteira = (movs, j) => (j.antesAte ? movs.filter((m) => m.comprada && m.data > j.antesAte && m.data.slice(0, 7) === j.antesAte.slice(0, 7) && m.data < j.de) : []);
 export function painel(movs, j, hoje, nomes = {}) {
-  const ls = doPeriodo(movs, j.de, j.ate, hoje), antes = doPeriodo(movs, j.antesDe, j.antesAte, hoje), gastos = ls.filter((m) => m.natureza === 'gasto'), t = totais(ls), a = totais(antes);
+  const ls = doPeriodo(movs, j.de, j.ate, hoje), antes = doPeriodo(movs, j.antesDe, j.antesAte, hoje).concat(faturaInteira(movs, j)), gastos = ls.filter((m) => m.natureza === 'gasto'), t = totais(ls), a = totais(antes);
   // Só compara quando os lançamentos já existiam no começo do período anterior.
   const primeira = movs.reduce((d, m) => (m.data < d ? m.data : d), '9999'), temAntes = antes.length > 0 && primeira <= somaDias(j.antesDe, 7), catsAntes = agrupar(antes.filter((m) => m.natureza === 'gasto'), (m) => m.categoria);
   const categorias = ordenar(agrupar(gastos, (m) => m.categoria)).map((c) => ({ ...c, antes: temAntes ? centavos(catsAntes.get(semAcento(c.nome))?.total || 0) : null }));

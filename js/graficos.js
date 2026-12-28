@@ -1,5 +1,5 @@
 // Gráficos em SVG, desenhados na largura real da tela. Cada um tem dica ao passar o dedo, setas do teclado e tabela.
-import { h, icone } from './ui.js';
+import { h } from './ui.js';
 import { curto, reais } from './regras.js';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -102,8 +102,10 @@ export function medidor(parte, estado = 'dentro', marca = null) {
   return t;
 }
 // Diferença em palavras, com seta. A cor diz se é bom ou ruim, nunca sozinha.
-export function diferenca(agora, antes, subirEBom = false) {
-  if (antes == null) return null; const d = agora - antes; if (Math.abs(d) < 0.01) return h('span', { class: 'dif' }, 'igual ao anterior');
-  const bom = d > 0 === subirEBom, pct = antes > 0 && agora >= 0 ? Math.round((Math.abs(d) / antes) * 100) : null;
-  return h('span', { class: `dif ${bom ? 'boa' : 'ruim'}` }, icone(d > 0 ? 'sobe' : 'desce'), `${pct != null && pct <= 999 ? `${pct}%` : reais(Math.abs(d))} ${d > 0 ? 'a mais' : 'a menos'}`);
+// Porcentagem contra o anterior: seta para cima ou para baixo, vermelho quando piora e verde quando melhora ou fica igual.
+export function diferenca(agora, antes, { subirEBom = false, contra = 'vs anterior' } = {}) {
+  if (antes == null || (antes <= 0 && agora <= 0)) return null;
+  if (antes <= 0) return h('span', { class: `dif ${subirEBom ? 'boa' : 'ruim'}` }, 'novo');
+  const pct = Math.round((Math.abs(agora - antes) / antes) * 100), sobe = agora > antes && pct > 0;
+  return h('span', { class: `dif ${!pct || sobe === subirEBom ? 'boa' : 'ruim'}` }, h('span', { 'aria-hidden': 'true' }, sobe ? '▲' : '▼'), h('span', { class: 'so-leitor' }, pct ? (sobe ? 'subiu' : 'caiu') : 'igual,'), ` ${pct > 999 ? 'mais de 999' : pct}% ${contra}`);
 }

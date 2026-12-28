@@ -6,6 +6,7 @@ import { arquivoLogo, logoDe } from './logos.js';
 import { iconeTag } from './icones-tag.js';
 import { cartoesDe, comprasDaFatura, diaDoBanco, faturasAtuais, noMesDaFatura, parcelasFuturas, proximasFaturas } from './faturas.js';
 import { lugar } from './painel.js';
+import { diferenca } from './graficos.js';
 
 const diaMes = (d) => dataBR(d).slice(0, 5), mesmo = (a, b) => (a || '').toLowerCase() === (b || '').toLowerCase();
 let memo = {};
@@ -78,7 +79,7 @@ export function telaCartoes(E, p) {
     const abrir = () => { E.porFatura = false; irPara('gastos', '', { conta: c.instituicao, pessoa: c.pessoa || '', meio: 'fatura', de: c.de, ate: c.ate }); };
     return h('section', { class: 'painel detalhe-cartao' },
       h('div', { class: 'titulo-detalhe' }, h('h2', {}, c.instituicao, c.pessoa && h('small', {}, c.pessoa)), manda && botaoIcone('editar', `Mudar os dias da fatura do ${c.instituicao}${c.pessoa ? ` de ${c.pessoa}` : ''}`, () => janelaDias(E, c, p))),
-      h('p', { class: 'fraco' }, semData ? 'Compras deste mês' : c.situacao === 'fechada' ? 'Fatura fechada' : 'Fatura aberta'), h('p', { class: 'grande' }, reais(c.total)),
+      h('p', { class: 'fraco' }, semData ? 'Compras deste mês' : c.situacao === 'fechada' ? 'Fatura fechada' : 'Fatura aberta'), h('p', { class: 'grande' }, reais(c.total)), diferenca(c.total, c.anterior, { contra: 'vs fatura anterior' }),
       semData ? h('p', { class: 'fraco' }, manda ? 'Informe o vencimento no lápis para ver a fatura certa.' : 'Vencimento não informado.')
         : h('dl', { class: 'dias-fatura' }, h('div', {}, h('dt', {}, 'Vence'), h('dd', {}, diaMes(c.vence))), h('div', {}, h('dt', {}, c.situacao === 'fechada' ? 'Fechou' : 'Fecha'), h('dd', {}, diaMes(c.fecha))), c.situacao === 'fechada' && h('div', {}, h('dt', {}, 'Aberta agora'), h('dd', {}, reais(c.aberta.total)))),
       compras.length ? [h('ul', { class: 'lista' }, compras.slice(0, 5).map((x) => h('li', {}, iconeTag(x.tag), h('span', { class: 'meio' }, x.nome || lugar(x.mov, E.nomes) || x.mov.descricao, h('small', {}, h('span', {}, x.prevista ? `parcela ${x.parcela}, ainda vem` : diaMes(x.data)))), h('span', { class: 'valor' }, reais(x.valor))))),
