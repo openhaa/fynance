@@ -1,6 +1,7 @@
 // Jeito de usar o Fynance, por pessoa: modo simples ou completo, telas liberadas e explicações já vistas.
 // Fica no aparelho e na conta, para valer também em outro celular. Não guarda nada sobre dinheiro.
 import * as db from './dados.js';
+import { ocultarValores } from './regras.js';
 
 const PADRAO = { modo: null, extras: [], vistos: [], semGuia: false, dispensou: false, em: 0 };
 let P = { ...PADRAO }, dono = null, relogio;
@@ -26,3 +27,8 @@ export const letraGrande = () => { try { return localStorage.getItem(LETRA) === 
 const aplicar = (sim) => { document.documentElement.classList.toggle('letra-grande', sim); };
 export const mudarLetra = (sim) => { try { localStorage.setItem(LETRA, sim ? 'grande' : 'normal'); } catch { /* vale só nesta visita */ } aplicar(sim); };
 aplicar(letraGrande());
+
+// Olho fechado esconde os valores. Fica neste aparelho até a pessoa abrir de novo.
+const OLHO = 'fynance-oculto';
+try { ocultarValores(localStorage.getItem(OLHO) === 'sim'); } catch { /* começa visível */ }
+export const mudarOlho = (sim) => { try { localStorage.setItem(OLHO, sim ? 'sim' : 'nao'); } catch { /* vale só nesta visita */ } ocultarValores(sim); };

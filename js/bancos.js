@@ -4,6 +4,20 @@ import { classificar, semAcento } from './regras.js';
 export const ESPERA_HORAS = 12;
 export const precisaColetar = (ligacoes, agora = Date.now()) => ligacoes.some((l) => l.ativa && (!l.tentado_em || agora - Date.parse(l.tentado_em) > ESPERA_HORAS * 3600_000));
 
+// O que dizer sobre a conexão com o banco. Nulo quando está tudo certo.
+const DIA = 86400_000, ONDE = 'Abra o Pluggy Passport, entre na conexão deste banco e autorize de novo.';
+export function situacaoDoBanco(l, agora = Date.now()) {
+  const b = l.instituicao, diz = (nivel, tipo, titulo, texto) => ({ nivel, tipo, titulo, texto }), ate = l.consentimento_ate && Date.parse(l.consentimento_ate);
+  if (['LOGIN_ERROR', 'WAITING_USER_INPUT'].includes(l.situacao) || /não liberou esta conexão/.test(l.erro || '')) return diz('ruim', 'reconectar', `Reconecte o ${b}`, `O banco pediu a sua autorização de novo, e os lançamentos novos pararam de chegar. ${ONDE}`);
+  if (ate && ate <= agora) return diz('ruim', 'vencida', `A autorização do ${b} venceu`, ONDE);
+  if (l.erro) return diz('atencao', 'erro', `Não consegui ler o ${b}`, l.erro);
+  const parado = l.atualizado_em ? Math.floor((agora - Date.parse(l.atualizado_em)) / DIA) : 0;
+  if (parado >= 3) return diz('ruim', 'parado', `${b} sem dados novos há ${parado} dias`, `A conexão pode ter caído. ${ONDE}`);
+  if (l.situacao === 'OUTDATED') return diz('atencao', 'atrasado', `${b} não atualizou`, 'O banco falhou na última atualização. Costuma voltar sozinho em um dia.');
+  if (ate && ate - agora <= 7 * DIA) return diz('atencao', 'vencendo', `A autorização do ${b} vence em breve`, `Vale até ${new Date(ate).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })}. Renove no Pluggy Passport para não parar.`);
+  return null;
+}
+
 const PROPRIA = 'Entre contas próprias';
 const centavos = (n) => Math.round(Math.abs(n) * 100) / 100;
 function traduzirUma(origem, t, titular) {
@@ -32,7 +46,7 @@ export function traduzirBanco({ desde, contas }, { titular = '' } = {}, hoje) {
     origens.push({ origem, de: desde[origem], linhas });
   }
   const soma = (origem, campo) => { const v = contas.filter((c) => c.origem === origem && c[campo] != null).map((c) => Number(c[campo])); return v.length ? Math.round(v.reduce((s, n) => s + n, 0) * 100) / 100 : null; };
-  return { saldo: soma('extrato', 'saldo'), limite_livre: soma('fatura', 'limite_livre'), origens };
+  return { saldo: soma('extrato', 'saldo'), limite_livre: soma('fatura', 'limite_livre'), faturas: contas.flatMap((c) => c.faturas || []), origens };
 }
 // Alguns bancos não dizem para quem foi o Pix. Se o mesmo valor entrou em outra conta da pessoa em até 3 dias, é transferência própria.
 export function casarTransferencias(bancos) {

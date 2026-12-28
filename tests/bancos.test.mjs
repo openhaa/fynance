@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { casarTransferencias, precisaColetar, traduzirBanco } from '../js/bancos.js';
 import { semRepetidos } from '../js/extratos.js';
-import { dia, entrar, lerBanco } from '../supabase/functions/coletar-bancos/pluggy.js';
+import { dia, entrar, lerBanco, lerSituacao } from '../supabase/functions/coletar-bancos/pluggy.js';
 
 const t = (id, data, descricao, valor, x = {}) => ({ id, data, descricao, valor, moeda: 'BRL', tipo: valor < 0 ? 'DEBIT' : 'CREDIT', parcela: null, parcelas: null, ...x });
 const ler = (origem, transacoes, x = {}) => traduzirBanco({ desde: { extrato: '2026-03-01', fatura: '2026-03-01' }, contas: [{ origem, saldo: 10, limite_livre: null, transacoes, ...x }] }, { titular: 'Bia Exemplo da Silva' }, '2026-03-20');
@@ -33,10 +33,15 @@ test('leitura do Pluggy: páginas, fuso e erros sem segredo', async () => {
   assert.equal(dia('2026-03-05T00:00:00.000Z'), '2026-03-05'); assert.equal(dia('2026-03-05T02:30:00.000Z'), '2026-03-04'); assert.equal(dia('2026-03-05T03:00:00.000Z'), '2026-03-05');
   const pedidos = [], ok = (x) => ({ ok: true, json: async () => x });
   const buscar = async (url) => { pedidos.push(url);
+    if (url.includes('/bills')) return ok({ results: [{ dueDate: '2026-02-13T00:00:00.000Z', totalAmount: 10.5, totalAmountCurrencyCode: 'BRL' }, { dueDate: '2026-03-13T00:00:00.000Z', totalAmount: 20 }, { dueDate: null }] });
+    if (url.includes('/items/')) return ok({ status: 'LOGIN_ERROR', lastUpdatedAt: '2026-03-01T03:00:00.000Z' });
     if (url.endsWith('/auth')) return ok({ apiKey: 'k' }); if (url.includes('/accounts')) return ok({ results: [{ id: 'c1', type: 'CREDIT', balance: 5, creditData: { availableCreditLimit: 2 } }] });
     return ok(url.includes('after') ? { results: [{ id: 'y', date: '2026-03-02T03:00:00.000Z', description: 'B', amount: 5, amountInAccountCurrency: 29.46, currencyCode: 'USD', type: 'DEBIT' }], next: null } : { results: [{ id: 'x', date: '2026-03-01T03:00:00.000Z', description: 'A', amount: 1, currencyCode: 'BRL', type: 'DEBIT', creditCardMetadata: { installmentNumber: 1, totalInstallments: 2 } }], next: '?accountId=c1&after=abc' }); };
   const [c] = await lerBanco(await entrar('i', 's', buscar), 'item', { extrato: '2026-01-01', fatura: '2026-02-01' }, buscar);
   assert.equal(c.origem, 'fatura'); assert.equal(c.limite_livre, 2); assert.deepEqual(c.transacoes.map((x) => [x.id, x.valor, x.moeda, x.parcelas]), [['x', 1, 'BRL', 2], ['y', 29.46, 'BRL', null]]);
+  assert.deepEqual(c.faturas, [{ vence: '2026-03-13', total: 20 }, { vence: '2026-02-13', total: 10.5 }]); assert.deepEqual(await lerSituacao('k', 'item', buscar), { estado: 'LOGIN_ERROR', atualizado_em: '2026-03-01T03:00:00.000Z', consentimento_ate: null });
+  // Sem situação ou faturas, a coleta segue.
+  assert.equal(await lerSituacao('k', 'item', async () => ({ ok: false, status: 500 })), null); assert.deepEqual((await lerBanco('k', 'item', { extrato: '2026-01-01', fatura: '2026-02-01' }, async (u) => (u.includes('/bills') ? { ok: false, status: 404 } : buscar(u))))[0].faturas, []);
   assert.match(pedidos[2], /v2\/transactions\?accountId=c1&dateFrom=2026-02-01$/); assert.match(pedidos[3], /transactions\?accountId=c1&after=abc$/);
   await assert.rejects(entrar('i', 's3cr3t', async () => ({ ok: false, status: 401 })), (e) => /recusou as chaves/.test(e.message) && !/s3cr3t/.test(e.message));
 });

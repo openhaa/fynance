@@ -24,6 +24,18 @@ export const dia = (iso) => (/T00:00:00(\.0+)?Z$/.test(iso) || iso.length === 10
 const CAMPOS = (t) => ({ id: t.id, data: dia(t.date), descricao: String(t.description || t.descriptionRaw || 'Sem descrição').slice(0, 300), valor: Number(t.amountInAccountCurrency ?? t.amount), moeda: t.amountInAccountCurrency == null ? t.currencyCode : 'BRL', tipo: t.type, pendente: t.status === 'PENDING', propria: /^same person transfer/i.test(t.category || ''),
   parcela: t.creditCardMetadata?.installmentNumber || null, parcelas: t.creditCardMetadata?.totalInstallments || null });
 
+// Estado da conexão. Se o Pluggy não disser, a coleta segue sem ele.
+export async function lerSituacao(chave, item, buscar = fetch) {
+  try {
+    const i = await pedir(`${API}/items/${encodeURIComponent(item)}`, { headers: { 'X-API-KEY': chave } }, buscar);
+    return i.status ? { estado: String(i.status).slice(0, 40), atualizado_em: i.lastUpdatedAt || null, consentimento_ate: i.consentExpiresAt || null } : null;
+  } catch { return null; }
+}
+// Vencimento e total das faturas fechadas. Nem todo banco informa.
+async function lerFaturas(ir, conta) {
+  try { return ((await ir(`/bills?accountId=${encodeURIComponent(conta)}`)).results || []).filter((f) => f.dueDate && f.totalAmount != null && (!f.totalAmountCurrencyCode || f.totalAmountCurrencyCode === 'BRL')).map((f) => ({ vence: dia(f.dueDate), total: Number(f.totalAmount) })).sort((a, b) => b.vence.localeCompare(a.vence)).slice(0, 12); } catch { return []; }
+}
+
 // Uma conexão: contas, saldo, limite e lançamentos desde a data pedida.
 export async function lerBanco(chave, item, desde, buscar = fetch) {
   const ir = (caminho) => pedir(`${API}${caminho}`, { headers: { 'X-API-KEY': chave } }, buscar);
@@ -36,7 +48,7 @@ export async function lerBanco(chave, item, desde, buscar = fetch) {
       if (n >= 40) throw new ErroPluggy('Lançamentos demais para uma coleta.');
       const p = await ir(`/v2/transactions${proxima}`); transacoes.push(...p.results.map(CAMPOS)); proxima = p.next;
     }
-    saida.push({ origem, saldo: c.balance ?? null, limite_livre: c.creditData?.availableCreditLimit ?? null, transacoes });
+    saida.push({ origem, faturas: origem === 'fatura' ? await lerFaturas(ir, c.id) : [], saldo: c.balance ?? null, limite_livre: c.creditData?.availableCreditLimit ?? null, transacoes });
   }
   return saida;
 }

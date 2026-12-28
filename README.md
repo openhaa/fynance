@@ -46,6 +46,12 @@ Cada gasto ou ganho tem quantas tags forem precisas (`banco/022-tags.sql`, `js/t
 Uma vez por dia, na primeira abertura do site, o Fynance traz saldo e lançamentos dos bancos ligados pelo [Pluggy](https://pluggy.ai) (Open Finance, só leitura). A Edge Function `supabase/functions/coletar-bancos` guarda as chaves nos segredos `PLUGGY_CLIENT_ID` e `PLUGGY_CLIENT_SECRET`; o navegador classifica (`js/bancos.js`) e grava com a permissão da pessoa (`banco/020-coletar-bancos.sql`).
 Cada ligação é criada no banco de dados, com a data a partir da qual a coleta vale: antes dela, valem os arquivos já importados. Se um arquivo do mesmo período for importado depois, o que a coleta já trouxe não entra de novo.
 
+A coleta também traz a situação da conexão e o total das faturas fechadas (`banco/024-cartoes-e-faturas.sql`). Quando o banco pede a autorização de novo, a tela **Importar** e o sininho avisam.
+
+## Cartões e avisos
+**Cartões** (`js/tela-cartoes.js`, contas em `js/faturas.js`) mostra a fatura de cada cartão, as parcelas já assumidas e as faturas seguintes. O fechamento e o vencimento são informados por cartão; sem o fechamento, vale 7 dias antes do vencimento. No Painel e em Gastos, as compras do cartão podem contar no mês da fatura: é só uma forma de ver, os lançamentos não mudam.
+O sininho (`js/sino.js`, regras em `js/avisos.js`) reúne avisos e dicas. O olho esconde os valores na tela, só naquele aparelho.
+
 ## Dívidas
 **Painel** (`js/tela-painel.js`) mostra ganhos, gastos, ritmo do mês, tags, lugares e fontes de renda no período escolhido. As contas ficam em `js/painel.js` e os gráficos, em SVG e com tabela, em `js/graficos.js`. **Orçamento**, **Recorrentes** e **Plano** (próximos passos, metas e patrimônio) usam `banco/018-planejar.sql`, `js/planejar.js` e `js/recorrentes.js`. As ideias vieram do [Broke](https://github.com/nextwork-projects/broke) (MIT), reescritas para o Brasil.
 
@@ -59,11 +65,11 @@ Depois de 3 meses de atraso com uma empresa, a dívida mostra como negociar (`ba
 ## Interface
 Cores e logo seguem a identidade visual do Fynance; os tons ficam no começo de `styles.css`. Há tema claro e escuro, em `js/tema.js`; sem escolha salva, segue o aparelho. As barras têm a ponta inclinada das barras do logo.
 A revisão usou como guia [impeccable](https://github.com/pbakaus/impeccable), [unslop](https://github.com/heydamir/unslop) (Damir Sokolovsky, CC BY 4.0), [hallmark](https://github.com/Nutlope/hallmark) e [ui-ux-pro-max](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill). Fonte Figtree (OFL) e ícones Lucide (ISC), servidos pelo próprio site.
-Os logos das instituições ficam em `assets/logos` e a busca pelo nome, em `js/logos.js`. São marcas dos seus donos, usadas só para identificar cada conta.
+Os logos das instituições ficam em `assets/logos` e a busca pelo nome, em `js/logos.js`. São marcas dos seus donos, usadas só para identificar cada conta. Os ícones das tags (`assets/tags`, `js/icones-tag.js`) são os Fluent Emoji da Microsoft (MIT).
 
 ## Testes
-- `node --test tests/regras.test.mjs tests/metricas.test.mjs tests/dryver.test.mjs tests/notas.test.mjs tests/painel.test.mjs tests/bancos.test.mjs tests/tags.test.mjs tests/logos.test.mjs`
-- `node tests/tela.test.mjs`, `node tests/tela-painel.test.mjs` e `node tests/tela-iniciante.test.mjs` (precisam do Playwright)
+- `node --test tests/regras.test.mjs tests/metricas.test.mjs tests/dryver.test.mjs tests/notas.test.mjs tests/painel.test.mjs tests/bancos.test.mjs tests/tags.test.mjs tests/logos.test.mjs tests/faturas.test.mjs tests/avisos.test.mjs`
+- `node tests/tela.test.mjs`, `node tests/tela-painel.test.mjs`, `node tests/tela-cartoes.test.mjs` e `node tests/tela-iniciante.test.mjs` (precisam do Playwright)
 - `psql -f tests/banco.sql` em um Postgres 16 vazio e descartável
 
 Inspirado no [broke](https://github.com/nextwork-projects/broke), da NextWork.

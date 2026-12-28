@@ -5,9 +5,14 @@ import { reais, dataBR, hojeISO, podeEditar, diasAte } from './regras.js';
 import { recorrentes } from './recorrentes.js';
 
 let guardado = {};
+// Calculado uma vez por carga, também para os avisos.
+export function recorrentesDe(E, hoje) {
+  if (guardado.movs !== E.movs || guardado.hoje !== hoje) guardado = { movs: E.movs, hoje, lista: [...recorrentes(E.movs, hoje, E.nomes), ...recorrentes(E.movs, hoje, E.nomes, 'ganho')] };
+  return guardado.lista;
+}
 export function telaRecorrentes(E, { cabecalho, irPara, tentar, recarregar }) {
   const hoje = hojeISO(), manda = podeEditar(E.papel);
-  if (guardado.movs !== E.movs || guardado.hoje !== hoje) guardado = { movs: E.movs, hoje, lista: [...recorrentes(E.movs, hoje, E.nomes), ...recorrentes(E.movs, hoje, E.nomes, 'ganho')] };
+  recorrentesDe(E, hoje);
   const ocultos = new Set(E.recorrentes_ocultos.map((o) => o.chave)), vivos = guardado.lista.filter((r) => !ocultos.has(r.chave)), escondidos = guardado.lista.filter((r) => ocultos.has(r.chave)), soma = (ls, c = 'porMes') => ls.reduce((s, r) => s + r[c], 0);
   const saidas = vivos.filter((r) => r.tipo !== 'renda'), assinaturas = saidas.filter((r) => r.tipo === 'assinatura'), contas = saidas.filter((r) => r.tipo === 'conta'), rendas = vivos.filter((r) => r.tipo === 'renda'), logo = saidas.filter((r) => { const d = diasAte(r.proxima, hoje); return d >= 0 && d <= 30; });
   const topo = cabecalho('Recorrentes');

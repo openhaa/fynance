@@ -1,6 +1,6 @@
 // Painel "Bancos" em Importar e a coleta automática ao abrir o site. As chaves ficam no Supabase; aqui só chega o que o banco devolveu.
 import * as db from './dados.js';
-import { casarTransferencias, precisaColetar, traduzirBanco } from './bancos.js';
+import { casarTransferencias, precisaColetar, situacaoDoBanco, traduzirBanco } from './bancos.js';
 import { h, icone } from './ui.js';
 import { logoDe } from './logos.js';
 import { reais } from './regras.js';
@@ -23,7 +23,7 @@ async function coletar(E) {
   for (const b of r.bancos) {
     const l = ligacoes.find((x) => x.id === b.ligacao); if (!l) continue;
     if (b.erro) falhas.push(`${l.instituicao}: ${b.erro}`);
-    novas += await db.gravarColeta(l.id, b.erro ? { erro: b.erro } : lidos.get(l.id));
+    novas += await db.gravarColeta(l.id, { situacao: b.situacao || null, ...(b.erro ? { erro: b.erro } : lidos.get(l.id)) });
   }
   if (novas) await db.rpc('cruzar', { controle });
   return { novas, falhas };
@@ -50,9 +50,9 @@ export function painelBancos(E, p) {
   const ligacoes = (E.ligacoes || []).filter((l) => l.ativa); if (!ligacoes.length) return null;
   return h('section', { class: 'painel estreito' }, h('h2', {}, 'Bancos'),
     h('p', { class: 'fraco' }, 'Traz compras, Pix e pagamentos direto do banco, na primeira vez que o site é aberto no dia. Só consulta: não paga nem transfere.'),
-    h('ul', { class: 'entrou' }, ligacoes.map((l) => h('li', {}, logoDe(l.instituicao), h('span', { class: 'meio' }, `${l.instituicao} de ${l.pagador}`,
+    h('ul', { class: 'entrou' }, ligacoes.map((l) => { const s = situacaoDoBanco(l); return h('li', {}, logoDe(l.instituicao), h('span', { class: 'meio' }, `${l.instituicao} de ${l.pagador}`,
       h('small', {}, l.coletado_em ? `Última coleta: ${quando(l.coletado_em)}` : 'Ainda não coletado'),
       l.limite_livre != null && h('small', {}, `Limite livre no cartão: ${reais(Number(l.limite_livre))}`),
-      l.erro && h('small', { class: 'erro-form' }, l.erro)), l.saldo != null && h('b', {}, reais(Number(l.saldo)))))),
+      s && h('small', { class: `estado ${s.nivel === 'ruim' ? 'passou' : 'perto'}` }, icone('alerta'), h('span', {}, h('b', {}, s.titulo), `. ${s.texto}`))), l.saldo != null && h('b', {}, reais(Number(l.saldo)))); })),
     h('div', { class: 'acoes' }, h('button', { type: 'button', class: 'forte', onclick: (ev) => { const b = ev.currentTarget; b.disabled = true; b.lastChild.textContent = 'Coletando…'; p.tentar(() => rodar(E, p, false), b); } }, icone('coletar'), h('span', {}, 'Coletar agora'))));
 }

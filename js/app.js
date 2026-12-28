@@ -6,6 +6,10 @@ import { telaMetricas } from './tela-metricas.js';
 import { telaDividas, janelaDivida } from './tela-dividas.js';
 import { janelaNegociar } from './negociar.js';
 import { telaPainel } from './tela-painel.js';
+import { iconeTag } from './icones-tag.js';
+import { botoesDoTopo } from './sino.js';
+import { dosCartoes, naVisao, telaCartoes, VISOES } from './tela-cartoes.js';
+import { ORIGENS, origemDe } from './faturas.js';
 import { telaOrcamento } from './tela-orcamento.js';
 import { telaRecorrentes } from './tela-recorrentes.js';
 import { telaPlano } from './tela-plano.js';
@@ -32,7 +36,7 @@ import { candidatos, contasDe, dePagador, diasDeAtraso, emDias, mesmasPartes, BA
 
 const $ = (s, r = document) => r.querySelector(s);
 const app = $('#app'), janela = $('#janela');
-const E = { usuario: null, acesso: {}, controles: [], atual: null, papel: null, aba: 'resumo', gastos: [], ganhos: [], movs: [], membros: [], contas: [], pagamentos: [], dividas: [], canais: [], negociacoes: [], orcamentos: [], metas: [], bens: [], saldos: [], regras_categoria: [], recorrentes_ocultos: [], nomes: {}, filtros: {}, transacoes: [], mes: hojeISO().slice(0, 7), busca: '', limite: 60 };
+const E = { usuario: null, acesso: {}, controles: [], atual: null, papel: null, aba: 'resumo', gastos: [], ganhos: [], movs: [], membros: [], contas: [], pagamentos: [], dividas: [], canais: [], negociacoes: [], orcamentos: [], metas: [], bens: [], saldos: [], regras_categoria: [], recorrentes_ocultos: [], nomes: {}, filtros: {}, porFatura: false, gruposAbertos: new Set(), transacoes: [], mes: hojeISO().slice(0, 7), busca: '', limite: 60 };
 
 const campo = (rotulo, nome, attrs = {}) => h('label', {}, rotulo, h('input', { name: nome, ...attrs }));
 const escolha = (rotulo, nome, ops, valor, attrs = {}) => {
@@ -126,17 +130,19 @@ async function abrir() {
 async function carregar() {
   const c = E.atual.id;
   localStorage.setItem('fynance-controle', c);
-  const [gastosLidos, ganhosLidos, movsLidos, membros, empresas, contas, pagamentos, repasses, dividas, canais, negociacoes, orcamentos, metas, bens, saldos, regras_categoria, recorrentes_ocultos, ligacoes] = await Promise.all([db.todos('gastos', c, '*,transacoes(descricao,pagador,instituicao)'), db.todos('ganhos', c), db.todos('movimentos', c), db.membros(c), db.empresas(c), db.contas(c), db.pagamentos(c), db.repasses(c), db.todos('dividas', c, '*', {}, 'criado_em'), db.canais(c), db.todos('negociacoes', c), db.tabela('orcamentos', c), db.tabela('metas', c), db.tabela('bens', c), db.saldos(c), db.tabela('regras_categoria', c), db.tabela('recorrentes_ocultos', c), db.tabela('ligacoes_banco', c)]);
+  const [gastosLidos, ganhosLidos, movsLidos, membros, empresas, contas, pagamentos, repasses, dividas, canais, negociacoes, orcamentos, metas, bens, saldos, regras_categoria, recorrentes_ocultos, ligacoes] = await Promise.all([db.todos('gastos', c, '*,transacoes(descricao,pagador,instituicao,origem,valor,data)'), db.todos('ganhos', c), db.todos('movimentos', c), db.membros(c), db.empresas(c), db.contas(c), db.pagamentos(c), db.repasses(c), db.todos('dividas', c, '*', {}, 'criado_em'), db.canais(c), db.todos('negociacoes', c), db.tabela('orcamentos', c), db.tabela('metas', c), db.tabela('bens', c), db.saldos(c), db.tabela('regras_categoria', c), db.tabela('recorrentes_ocultos', c), db.tabela('ligacoes_banco', c)]);
   if (E.atual?.id !== c) return;
   const gastos = gastosLidos.map(comTags), todosGanhos = ganhosLidos.map(comTags), movs = movsLidos.map(comTags);
   // Gasto ligado ao banco herda a conta de lá.
-  for (const g of gastos) { g.pagador ||= g.transacoes?.pagador; g.instituicao ||= g.transacoes?.instituicao; }
+  for (const g of gastos) { g.pagador ||= g.transacoes?.pagador; g.instituicao ||= g.transacoes?.instituicao; g.origem = origemDe(g); }
   marcarRepasses(repasses, gastos, movs);
   const repassadas = new Set(repasses.map((r) => r.transferencia_id)), ganhos = todosGanhos.filter((g) => !repassadas.has(g.transacao_id));
   const partes = Map.groupBy ? Map.groupBy(pagamentos, (p) => p.compra) : pagamentos.reduce((m, p) => m.set(p.compra, [...(m.get(p.compra) || []), p]), new Map());
   for (const g of gastos) if (partes.has(g.compra)) g.partes = partes.get(g.compra);
   const parcelados = parcelar(gastos), porId = {};
   for (const g of parcelados) if (g.parcela) (porId[g.id] ||= []).push(g);
+  const doGasto = new Map(gastos.map((g) => [g.id, g]));
+  for (const m of movs) if (m.detalhado && m.natureza === 'gasto') { const g = doGasto.get(m.id); if (g) { m.origem ||= g.origem; if (g.partes) m.partes = g.partes; } }
   const emMeses = movs.flatMap((m) => (m.detalhado && m.natureza === 'gasto' && porId[m.id] ? porId[m.id].map((g) => ({ ...m, data: g.data, valor: g.valor_total, parcela: g.parcela })) : [m]));
   Object.assign(E, { empresas, contas, pagamentos, repasses, dividas, canais, negociacoes, orcamentos, metas, bens, saldos, regras_categoria, recorrentes_ocultos, ligacoes, nomes: apelidos(gastos), gastos, parcelados, ganhos, movs: aplicarRegras(emMeses, regras_categoria), membros, papel: membros.find((m) => m.user_id === E.usuario.id)?.papel });
   // O que a pessoa retirou por dúvida sai de todas as listas da tela Conferir.
@@ -155,8 +161,8 @@ const paraConferir = () => E.transacoes.length + E.sugestoes.length;
 async function recarregar() { app.setAttribute('aria-busy', 'true'); try { await carregar(); } finally { app.removeAttribute('aria-busy'); } desenhar(); }
 
 // ---------- telas ----------
-const pecas = () => ({ cabecalho, seletorMes, irPara, desenhar, abrirJanela, fechar: () => janela.close(), formulario, campo, escolha, enviarBtn, avisar, tentar, recarregar, perguntar: () => janelaPerguntar(E, { abrirJanela, formulario, enviarBtn }) });
-const ABAS = { resumo: ['Resumo', () => telaResumo(E, { cabecalho, seletorMes, editar, irPara, mudarMes, pagar, primeiros: primeirosPassos(E, { editar, irPara, desenhar }) })], painel: ['Painel', () => telaPainel(E, pecas())], gastos: ['Gastos', () => telaLista('gastos')], ganhos: ['Ganhos', () => telaLista('ganhos')], metricas: ['Métricas', () => telaMetricas(E, { cabecalho, desenhar, abrirJanela, irPara })], orcamento: ['Orçamento', () => telaOrcamento(E, pecas())], recorrentes: ['Recorrentes', () => telaRecorrentes(E, pecas())], plano: ['Plano', () => telaPlano(E, pecas())], dividas: ['Dívidas', () => telaDividas(E, { cabecalho, abrirDivida, negociar })], conferir: ['Conferir', telaConferir], importar: ['Importar', telaImportar], pessoas: ['Pessoas', telaPessoas], ajuda: ['Ajuda', () => telaAjuda(E, pecas(), ABAS)] };
+const pecas = () => ({ sugestoes, cabecalho, seletorMes, irPara, desenhar, abrirJanela, fechar: () => janela.close(), formulario, campo, escolha, enviarBtn, avisar, tentar, recarregar, perguntar: () => janelaPerguntar(E, { abrirJanela, formulario, enviarBtn }) });
+const ABAS = { resumo: ['Resumo', () => telaResumo(E, { cabecalho, seletorMes, editar, irPara, mudarMes, pagar, primeiros: primeirosPassos(E, { editar, irPara, desenhar }) })], painel: ['Painel', () => telaPainel(E, pecas())], gastos: ['Gastos', () => telaLista('gastos')], cartoes: ['Cartões', () => telaCartoes(E, pecas())], ganhos: ['Ganhos', () => telaLista('ganhos')], metricas: ['Métricas', () => telaMetricas(E, { cabecalho, desenhar, abrirJanela, irPara })], orcamento: ['Orçamento', () => telaOrcamento(E, pecas())], recorrentes: ['Recorrentes', () => telaRecorrentes(E, pecas())], plano: ['Plano', () => telaPlano(E, pecas())], dividas: ['Dívidas', () => telaDividas(E, { cabecalho, abrirDivida, negociar })], conferir: ['Conferir', telaConferir], importar: ['Importar', telaImportar], pessoas: ['Pessoas', telaPessoas], ajuda: ['Ajuda', () => telaAjuda(E, pecas(), ABAS)] };
 function desenhar() {
   if (!E.atual) {
     porta(E.acesso.pode_criar ? 'Crie seu primeiro controle' : 'Falta um convite',
@@ -179,7 +185,7 @@ function desenhar() {
   const itens = visiveis.map((a) => item(a, !principais.includes(a)));
   if (podeLancar(E.papel)) itens.splice(visiveis.indexOf(basico ? 'ganhos' : 'gastos'), 0, h('button', { class: 'lancar', 'aria-label': 'Lançar gasto', onclick: () => editar('gastos') }, icone('mais')));
   app.replaceChildren(h('div', { class: 'casca' },
-    h('div', { class: 'lateral' }, h('header', {}, marca(), h('div', { class: 'troca-controle' }, sel)),
+    h('div', { class: 'lateral' }, h('header', {}, marca(), h('div', { class: 'troca-controle' }, sel), botoesDoTopo(E, pecas())),
       h('nav', { 'aria-label': 'Seções' }, itens, h('button', { class: 'menu', 'aria-current': resto.includes(E.aba) ? 'page' : null, onclick: abrirMais }, icone('menu'), h('span', {}, 'Mais')),
         h('div', { class: 'extra pe-menu' }, seletorTema()),
         h('button', { class: 'extra sair', onclick: sair }, icone('sair'), h('span', {}, 'Sair')))),
@@ -216,20 +222,32 @@ const formNovoControle = () => formulario(async (d) => {
 // Agrupa por dia, com o total de cada dia. Cada linha mostra o que a planilha detalha.
 function telaLista(tabela) {
   const gasto = tabela === 'gastos', natureza = gasto ? 'gasto' : 'ganho', hoje = hojeISO(), valor = (l) => Number(l.valor_total ?? l.valor);
-  const linhasEl = h('div');
+  const linhasEl = h('div'), porTag = localStorage.getItem('fynance-lista') === 'tag';
   const linha = (l) => {
     const generica = l.detalhado === false, medida = `${Number(l.quantidade).toLocaleString('pt-BR')} ${l.medida}`;
     return h('li', { class: generica ? 'generica' : null }, h('span', { class: 'nome' }, l.descricao, gasto && (l.a_pagar || l.data > hoje) && h('span', { class: 'etiqueta' }, l.a_pagar && l.data < hoje ? 'Em atraso' : 'A pagar'), gasto && diasDeAtraso(l) > 0 && h('span', { class: 'etiqueta' }, `Paga com ${emDias(diasDeAtraso(l))} de atraso`)),
-      h('span', { class: 'onde' }, [generica ? (l.regra ? 'Fatura ou extrato' : 'Fatura ou extrato, sem detalhe dos itens') : l.local, l.parcela && `parcela ${l.parcela}`, dePagador(l)].filter(Boolean).join(' · ')), h('span', { class: 'cat' }, generica && !l.regra ? '' : l.tags.map((t) => h('span', { class: 'tag' }, t))),
+      h('span', { class: 'onde' }, [porTag && dataBR(l.data).slice(0, E.mes ? 5 : 10), l.comprada && `comprado em ${dataBR(l.comprada).slice(0, 5)}`, generica ? (l.regra ? 'Fatura ou extrato' : 'Fatura ou extrato, sem detalhe dos itens') : l.local, l.parcela && `parcela ${l.parcela}`, dePagador(l)].filter(Boolean).join(' · ')), h('span', { class: 'cat' }, generica && !l.regra ? '' : l.tags.map((t) => h('span', { class: 'tag' }, t))),
       h('span', { class: 'qtd' }, gasto && !generica && Number(l.quantidade) !== 1 ? medida : ''),
       h('span', { class: `valor${gasto ? '' : ' verde'}` }, reais(valor(l))),
       !generica && podeEditar(E.papel) && botaoIcone('editar', `Editar ${l.descricao}`, () => editar(tabela, E[tabela].find((x) => x.id === l.id))));
   };
+  // Agrupado por tag principal: cada grupo abre ao toque e só então monta as linhas.
+  const grupos = (linhas) => {
+    const r = new Map(); for (const l of linhas) { const k = l.categoria || SEM_DETALHE; r.has(k) ? r.get(k).push(l) : r.set(k, [l]); }
+    const soma = (ls) => ls.reduce((s, l) => s + valor(l), 0), total = soma(linhas) || 1;
+    return [h('div', { class: 'grupos-tag' }, [...r].map(([nome, ls]) => [nome, ls, soma(ls)]).sort((a, b) => b[2] - a[2]).map(([nome, ls, t]) => {
+      const corpo = h('ul'); let n = 0;
+      const mais = () => { corpo.querySelector('.resto')?.remove(); corpo.append(...ls.slice(n, n + 60).map(linha)); n += 60; if (n < ls.length) corpo.append(h('li', { class: 'resto' }, h('button', { type: 'button', class: 'link', onclick: mais }, `Mostrar mais (${ls.length - n} restantes)`))); };
+      const abre = () => { if (!n) mais(); }, aberto = E.gruposAbertos.has(nome); if (aberto) abre();
+      return h('details', { class: 'dia grupo-tag', open: aberto, ontoggle: (ev) => { if (ev.target.open) { E.gruposAbertos.add(nome); abre(); } else E.gruposAbertos.delete(nome); } },
+        h('summary', {}, iconeTag(nome), h('span', { class: 'meio' }, h('b', {}, nome), h('small', {}, `${ls.length} ${ls.length === 1 ? 'lançamento' : 'lançamentos'} · ${Math.round((t / total) * 100)}%`)), h('span', { class: 'valor' }, reais(t)), icone('depois')), corpo);
+    }))];
+  };
   const pintar = () => {
     const q = semAcento(E.busca), F = E.filtros, iguais = (a, b) => semAcento(a || '') === semAcento(b);
-    const passa = (l) => (!F.tags?.length || (F.principal ? iguais(l.categoria, F.tags[0]) : temTodas(l, F.tags))) && (!F.pessoa || iguais(l.dinheiro_de || l.pagador, F.pessoa) || l.partes?.some((p) => iguais(p.pagador, F.pessoa))) && (!F.conta || iguais(l.instituicao, F.conta) || l.partes?.some((p) => iguais(p.instituicao, F.conta))) && (!F.de || l.data >= F.de) && (!F.ate || l.data <= F.ate);
-    const genericas = E.movs.filter((m) => !m.detalhado && m.natureza === natureza);
-    const linhas = [...(gasto ? E.parcelados : E.ganhos), ...genericas].filter((l) => (!E.mes || l.data.startsWith(E.mes)) && passa(l) && (!q || semAcento(`${l.descricao} ${l.local} ${l.tags.join(' ')} ${dePagador(l)} ${l.partes?.map((p) => p.pagador || '').join(' ') || ''}`).includes(q)))
+    const passa = (l) => (!F.tags?.length || (F.principal ? iguais(l.categoria, F.tags[0]) : temTodas(l, F.tags))) && (!F.pessoa || iguais(l.dinheiro_de || l.pagador, F.pessoa) || l.partes?.some((p) => iguais(p.pagador, F.pessoa))) && (!F.conta || iguais(l.instituicao, F.conta) || l.partes?.some((p) => iguais(p.instituicao, F.conta))) && (!F.meio || origemDe(l) === F.meio || l.partes?.some((p) => origemDe({ pagamento: p.forma }) === F.meio)) && (!F.de || l.data >= F.de) && (!F.ate || l.data <= F.ate);
+    const genericas = (gasto ? naVisao(E, E.movs) : E.movs).filter((m) => !m.detalhado && m.natureza === natureza);
+    const linhas = [...(gasto ? naVisao(E, E.parcelados) : E.ganhos), ...genericas].filter((l) => (!E.mes || l.data.startsWith(E.mes)) && passa(l) && (!q || semAcento(`${l.descricao} ${l.local} ${l.tags.join(' ')} ${dePagador(l)} ${l.partes?.map((p) => p.pagador || '').join(' ') || ''}`).includes(q)))
       .sort((a, b) => b.data.localeCompare(a.data));
     const totais = {}, dias = new Map();
     for (const l of linhas) totais[l.data] = (totais[l.data] || 0) + valor(l);
@@ -237,24 +255,26 @@ function telaLista(tabela) {
     const dia = (d) => new Date(`${d}T12:00:00`).toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', ...(E.mes ? {} : { year: 'numeric' }) });
     linhasEl.replaceChildren(...(linhas.length ? [
       h('p', { class: 'soma' }, h('span', {}, `${linhas.length} ${linhas.length === 1 ? 'lançamento' : 'lançamentos'}`), h('b', {}, reais(linhas.reduce((s, l) => s + valor(l), 0)))),
-      ...[...dias].map(([d, ls]) => h('section', { class: 'dia' }, h('h2', {}, h('span', {}, dia(d), d > hoje && !gasto && h('span', { class: 'etiqueta' }, 'A receber')), h('span', {}, reais(totais[d]))), h('ul', {}, ls.map(linha)))),
-      linhas.length > E.limite ? h('button', { class: 'mostrar-mais', onclick: () => { E.limite += 100; pintar(); } }, `Mostrar mais (${linhas.length - E.limite} restantes)`) : ''] : [
+      ...(porTag ? grupos(linhas) : []), ...(porTag ? [] : [...dias]).map(([d, ls]) => h('section', { class: 'dia' }, h('h2', {}, h('span', {}, dia(d), d > hoje && !gasto && h('span', { class: 'etiqueta' }, 'A receber')), h('span', {}, reais(totais[d]))), h('ul', {}, ls.map(linha)))),
+      !porTag && linhas.length > E.limite ? h('button', { class: 'mostrar-mais', onclick: () => { E.limite += 100; pintar(); } }, `Mostrar mais (${linhas.length - E.limite} restantes)`) : ''] : [
       h('div', { class: 'vazio' }, h('h2', {}, E.busca ? `Nada encontrado para “${E.busca}”` : `Nenhum ${natureza}${E.mes ? ` em ${nomeMes(E.mes)}` : ''}`),
         h('p', {}, E.busca && E.mes ? `A busca olhou só ${nomeMes(E.mes)}.` : E.busca ? 'Tente outra palavra.' : 'Escolha outro mês ou faça um lançamento.'),
         E.busca && E.mes && h('button', { onclick: () => mudarMes('') }, 'Buscar em todos os meses'))]));
   };
   // Tags, pessoa, conta e datas. Ficam abertos quando algum está em uso.
-  const F = E.filtros, usados = Object.entries(F).filter(([k, v]) => k !== 'principal' && (Array.isArray(v) ? v.length : v)).length, mudou = (k) => (ev) => { E.filtros = { ...E.filtros, [k]: ev.target.value }; if (k === 'de' || k === 'ate') E.mes = ''; E.limite = 60; desenhar(); };
+  const F = E.filtros, usados = Object.entries(F).filter(([k, v]) => k !== 'principal' && (Array.isArray(v) ? v.length : v)).length + (gasto && E.porFatura ? 1 : 0), mudou = (k) => (ev) => { E.filtros = { ...E.filtros, [k]: ev.target.value }; if (k === 'de' || k === 'ate') E.mes = ''; E.limite = 60; desenhar(); };
   const opcoes = (vs, v) => [['', 'Todas'], ...[...new Set([...vs, v].filter(Boolean))].map((x) => [x, x])], contas = contasDe(E.contas, E.movs);
   const filtros = !(simples() && !usados) && h('details', { class: 'mais-filtros', open: usados > 0 || Boolean(E.filtrosAbertos), ontoggle: (ev) => { E.filtrosAbertos = ev.target.open; } }, h('summary', {}, icone('filtro'), usados ? `Filtros (${usados})` : 'Filtros'), h('div', { class: 'campos-filtro' },
     h('div', { class: 'filtro-tags' }, campoTags(E[tabela], F.tags, (tags) => { E.filtros = { ...E.filtros, tags, principal: F.principal && tags.length === 1 }; E.limite = 60; desenhar(); }, { filtro: true, foco: 'f-tags', rotulo: 'Tem todas estas tags', opcoes: [...new Set([...tagsUsadas(E[tabela]), ...tagsUsadas(E.regras_categoria), SEM_DETALHE])] }).el,
       F.tags?.length === 1 && h('label', { class: 'marcar' }, h('input', { type: 'checkbox', checked: Boolean(F.principal), 'data-foco': 'f-principal', onchange: (ev) => { E.filtros = { ...E.filtros, principal: ev.target.checked }; E.limite = 60; desenhar(); } }), 'Só quando é a tag principal')),
-    gasto && escolha('De quem', 'f-pessoa', opcoes(contas.keys(), F.pessoa), F.pessoa || '', { onchange: mudou('pessoa'), 'data-foco': 'f-pessoa' }), gasto && escolha('Conta ou cartão', 'f-conta', opcoes([...contas.values()].flatMap((x) => [...x]), F.conta), F.conta || '', { onchange: mudou('conta'), 'data-foco': 'f-conta' }),
+    gasto && escolha('De quem', 'f-pessoa', opcoes(contas.keys(), F.pessoa), F.pessoa || '', { onchange: mudou('pessoa'), 'data-foco': 'f-pessoa' }), gasto && escolha('Conta ou cartão', 'f-conta', opcoes([...contas.values()].flatMap((x) => [...x]), F.conta), F.conta || '', { onchange: mudou('conta'), 'data-foco': 'f-conta' }), gasto && escolha('Pago com', 'f-meio', [['', 'Todos'], ...Object.entries(ORIGENS)], F.meio || '', { onchange: mudou('meio'), 'data-foco': 'f-meio' }),
+    gasto && dosCartoes(E).cartoes.some((c) => c.vencimento) && escolha('Contar as compras do cartão', 'f-visao', VISOES, E.porFatura ? 'fatura' : '', { onchange: (ev) => { E.porFatura = Boolean(ev.target.value); E.limite = 60; desenhar(); }, 'data-foco': 'f-visao' }),
     campo('Desde', 'f-de', { type: 'date', value: F.de || '', onchange: mudou('de'), 'data-foco': 'f-de' }), campo('Até o dia', 'f-ate', { type: 'date', value: F.ate || '', onchange: mudou('ate'), 'data-foco': 'f-ate' }),
-    usados > 0 && h('button', { type: 'button', class: 'link', onclick: () => { E.filtros = {}; if (!E.mes) E.mes = hojeISO().slice(0, 7); desenhar(); } }, 'Limpar filtros')));
+    usados > 0 && h('button', { type: 'button', class: 'link', onclick: () => { E.filtros = {}; E.porFatura = false; if (!E.mes) E.mes = hojeISO().slice(0, 7); desenhar(); } }, 'Limpar filtros')));
   pintar(); if (!gasto) pintarColeta();
   return [cabecalho(gasto ? 'Gastos' : 'Ganhos', seletorMes(E.mes, true), !gasto && botaoDryver('Coletar do Dryver'), podeLancar(E.papel) && h('button', { class: `forte${gasto ? ' so-largo' : ''}`, onclick: () => editar(tabela) }, icone('mais'), gasto ? 'Lançar gasto' : 'Lançar ganho')), !gasto && painelColeta,
-    h('label', { class: 'busca' }, h('span', { class: 'so-leitor' }, 'Buscar'), icone('buscar'), h('input', { type: 'search', value: E.busca, placeholder: 'Item, local ou tag', oninput: (ev) => { E.busca = ev.target.value; E.limite = 60; pintar(); } })), filtros, linhasEl];
+    h('label', { class: 'busca' }, h('span', { class: 'so-leitor' }, 'Buscar'), icone('buscar'), h('input', { type: 'search', value: E.busca, placeholder: 'Item, local ou tag', oninput: (ev) => { E.busca = ev.target.value; E.limite = 60; pintar(); } })), filtros,
+    h('div', { class: 'segmentos agrupar', role: 'group', 'aria-label': 'Juntar a lista' }, [['dia', 'Por dia'], ['tag', 'Por tag']].map(([v, t]) => h('button', { type: 'button', 'data-foco': `lista-${v}`, 'aria-pressed': String((v === 'tag') === porTag), onclick: () => { localStorage.setItem('fynance-lista', v); desenhar(); } }, t))), linhasEl];
 }
 
 const negociar = (id) => { const d = E.dividas.find((x) => x.id === id); if (d) janelaNegociar(E, d, { abrirJanela, formulario, campo, escolha, enviarBtn, avisar, tentar, recarregar, reabrir: negociar }); };

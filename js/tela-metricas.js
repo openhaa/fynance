@@ -1,6 +1,6 @@
 // Aba Métricas: rankings do período e histórico de preço de cada item.
 import { h, icone, botaoIcone, barra } from './ui.js';
-import { reais, dataBR, hojeISO, semAcento, atrasos, emDias } from './regras.js';
+import { reais, valoresOcultos, dataBR, hojeISO, semAcento, atrasos, emDias } from './regras.js';
 import { PERIODOS, intervalo, vizinho, compras, metricas, historico, catalogo, apelidos, chaveItem, multasEImpostos } from './metricas.js';
 import { SEM_DETALHE, analisarTags, tagsUsadas } from './tags.js';
 import { campoTags } from './campo-tags.js';
@@ -138,7 +138,7 @@ function linha(r) {
   const bruto = (r.maior.preco * 1.05) / 4, pot = 10 ** Math.floor(Math.log10(bruto)), passo = [1, 2, 2.5, 5, 10].find((x) => x * pot >= bruto) * pot, topo = passo * 4;
   const x = (i) => m.e + ((t[i] - t0) / dt) * (L - m.e - m.d), y = (v) => A - m.b - (v / topo) * (A - m.c - m.b);
   const svg = s('svg', { viewBox: `0 0 ${L} ${A}`, class: 'grafico', role: 'img', tabindex: 0, 'aria-label': `Preço de ${r.nome}: ${r.pontos.length} compras, de ${reais(r.pontos[0].preco)} a ${reais(r.ultimo.preco)}. A lista completa está abaixo.` });
-  for (let i = 0; i <= 4; i++) svg.append(s('line', { x1: m.e, x2: L - m.d, y1: y(i * passo), y2: y(i * passo), class: 'grade' }), s('text', { x: m.e - 8, y: y(i * passo) + 4, 'text-anchor': 'end' }, (i * passo).toLocaleString('pt-BR', { minimumFractionDigits: passo < 1 || passo % 1 ? 2 : 0 })));
+  for (let i = 0; i <= 4; i++) svg.append(s('line', { x1: m.e, x2: L - m.d, y1: y(i * passo), y2: y(i * passo), class: 'grade' }), s('text', { x: m.e - 8, y: y(i * passo) + 4, 'text-anchor': 'end' }, valoresOcultos() ? '•••' : (i * passo).toLocaleString('pt-BR', { minimumFractionDigits: passo < 1 || passo % 1 ? 2 : 0 })));
   svg.append(s('text', { x: m.e, y: A - 6 }, dataBR(r.pontos[0].data)), s('text', { x: L - m.d, y: A - 6, 'text-anchor': 'end' }, dataBR(r.ultimo.data)),
     s('path', { d: r.pontos.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(p.preco).toFixed(1)}`).join(''), class: 'traco' }));
   r.pontos.forEach((p, i) => svg.append(s('circle', { cx: x(i), cy: y(p.preco), r: r.pontos.length > 40 ? 2 : 4, class: r.pontos.length > 40 ? 'ponto miudo' : 'ponto' })));

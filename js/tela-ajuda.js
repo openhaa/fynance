@@ -4,7 +4,7 @@ import { podeEditar, podeLancar } from './regras.js';
 import { preferencias, mudarPreferencias, simples, letraGrande, mudarLetra } from './preferencias.js';
 
 export const BASICAS = ['resumo', 'gastos', 'ganhos', 'pessoas', 'ajuda'], SO_EDITA = ['importar', 'conferir'];
-const FUNCOES = { resumo: 'Quanto entrou, quanto saiu e quanto sobrou no mês.', gastos: 'A lista de tudo o que você pagou.', ganhos: 'Salário e todo dinheiro que entra.', painel: 'Gráficos para entender seus hábitos.', metricas: 'O que você mais compra e onde é mais barato.', orcamento: 'Um limite de gasto por mês para cada assunto.', recorrentes: 'Assinaturas e contas que se repetem.', plano: 'Próximos passos, metas e o que você tem.', dividas: 'Nome sujo, protestos e dinheiro emprestado.', importar: 'Traz os gastos do arquivo do banco.', conferir: 'Tira dúvidas sobre o que veio do banco.', pessoas: 'Quem pode ver e lançar.' };
+const FUNCOES = { resumo: 'Quanto entrou, quanto saiu e quanto sobrou no mês.', gastos: 'A lista de tudo o que você pagou.', ganhos: 'Salário e todo dinheiro que entra.', cartoes: 'A fatura de cada cartão e as parcelas que ainda vêm.', painel: 'Gráficos para entender seus hábitos.', metricas: 'O que você mais compra e onde é mais barato.', orcamento: 'Um limite de gasto por mês para cada assunto.', recorrentes: 'Assinaturas e contas que se repetem.', plano: 'Próximos passos, metas e o que você tem.', dividas: 'Nome sujo, protestos e dinheiro emprestado.', importar: 'Traz os gastos do arquivo do banco.', conferir: 'Tira dúvidas sobre o que veio do banco.', pessoas: 'Quem pode ver e lançar.' };
 
 // Telas do menu. As escondidas continuam funcionando por links; nenhum dado some.
 export function telasDoMenu(todas, papel, temConferir) {

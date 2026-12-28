@@ -35,6 +35,7 @@ insert into public.ganhos (controle_id, id_externo, data, local, descricao, valo
   ('t1', '13º salário', 'Salário'), ('t2', 'Volta', 'CashBack'), ('t3', 'FGTS depositado', 'Descontos do holerite'), ('t4', 'Ajuda', 'Família')) v(i, d, c);
 \i banco/022-tags.sql
 \i banco/023-tags-do-dryver.sql
+\i banco/024-cartoes-e-faturas.sql
 create function pg_temp.igual(o text, a anyelement, b anyelement) returns void language plpgsql as $$
 begin if a is distinct from b then raise exception 'FALHOU %: % <> %', o, a, b; end if; raise notice 'ok %', o; end $$;
 create function pg_temp.falha(o text, q text) returns void language plpgsql as $$
@@ -403,3 +404,19 @@ select pg_temp.coleta_tags('Estacionamento', '["Transporte","Estacionamento","Vi
 select pg_temp.igual('tipo corrigido chega, tag tirada não volta e a principal fica', concat_ws(';', pg_temp.tg('dt2'), pg_temp.tn('dt1')), 'Trabalho|Transporte|Minha|Estacionamento;Corridas');
 select pg_temp.coleta_tags('Estacionamento', null::jsonb);
 select pg_temp.igual('página antiga não apaga', pg_temp.tg('dt2'), 'Trabalho|Transporte|Minha|Estacionamento');
+
+-- Cartões e faturas (024): origem nos movimentos, dias da fatura e situação da conexão.
+reset role; set role authenticated; select pg_temp.sou(1);
+select pg_temp.igual('movimentos diz se saiu do cartão', (select count(*) from public.movimentos m join public.transacoes t on t.id = m.id and not m.detalhado where m.origem is distinct from t.origem), 0::bigint);
+select pg_temp.igual('gasto ligado herda a origem', (select origem from public.movimentos where descricao = 'Item da coleta'), 'fatura');
+select public.gravar_coleta('30000000-0000-0000-0000-000000000001', '{"saldo":1,"origens":[],"situacao":{"estado":"UPDATED","atualizado_em":"2026-03-10T10:00:00Z"},"faturas":[{"vence":"2026-02-13","total":10},{"vence":"2026-03-13","total":20.5}]}');
+select pg_temp.igual('coleta guarda as faturas, da mais nova para a mais antiga', (select situacao || (faturas #>> '{0,vence}') || (faturas #>> '{0,total}') from public.ligacoes_banco), 'UPDATED2026-03-1320.5');
+select public.gravar_coleta('30000000-0000-0000-0000-000000000001', '{"erro":"Caiu","situacao":{"estado":"LOGIN_ERROR"}}');
+select pg_temp.igual('falha guarda a situação e mantém as faturas', (select situacao || jsonb_array_length(faturas) from public.ligacoes_banco), 'LOGIN_ERROR2');
+select public.gravar_coleta('30000000-0000-0000-0000-000000000001', '{"saldo":1,"origens":[],"situacao":null}');
+select pg_temp.igual('página antiga não apaga a situação nem as faturas', (select situacao || jsonb_array_length(faturas) from public.ligacoes_banco), 'LOGIN_ERROR2');
+insert into public.contas values ('10000000-0000-0000-0000-000000000001', 'Bia', 'Banco X') on conflict do nothing;
+insert into public.contas (controle_id, pessoa, instituicao, vencimento, fechamento) values ('10000000-0000-0000-0000-000000000001', 'Bia', 'Banco X', 13, 6) on conflict (controle_id, pessoa, instituicao) do update set vencimento = excluded.vencimento, fechamento = excluded.fechamento;
+select pg_temp.igual('admin informa os dias da fatura', (select vencimento * 100 + fechamento from public.contas where instituicao = 'Banco X'), 1306);
+select pg_temp.falha('dia 32', $$update public.contas set vencimento = 32 where instituicao = 'Banco X'$$);
+select pg_temp.sou(2); with x as (update public.contas set vencimento = 1 returning 1) select pg_temp.igual('lançador não muda os dias', (select count(*) from x), 0::bigint);

@@ -15,16 +15,21 @@ export const PASSOS = {
     { id: 're-3', alvo: '.aviso-conferir', titulo: 'Compras que podem estar repetidas', texto: 'A mesma compra pode ter vindo do banco e da sua anotação. Toque para dizer se é a mesma.' },
     { id: 're-4', alvo: '.ranking', titulo: 'Para onde o dinheiro foi', texto: 'Seus gastos do mês separados por assunto, do maior para o menor. Toque em um para ver cada compra.' },
     { id: 'b-menu', alvo: ['nav .menu', 'nav'], titulo: 'As outras telas', texto: 'Use este menu para ir de uma tela para outra. Cada tela se explica na primeira vez que você entra.' },
-    { id: 'b-aju', alvo: '.cabecalho .ajuda', titulo: 'Ficou com dúvida?', texto: 'Este botão aparece em todas as telas e mostra a explicação de novo.' }] },
+    { id: 'b-aju', alvo: '.cabecalho .ajuda', titulo: 'Ficou com dúvida?', texto: 'Este botão aparece em todas as telas e mostra a explicação de novo.' },
+    { id: 'b-sin', alvo: 'header .sino', titulo: 'Avisos e dicas', texto: 'O número mostra quantos avisos novos pedem atenção: conta vencida, juros, cobrança repetida e outros. O olho, ao lado, esconde os valores da tela.' }] },
   painel: { passos: [
     { id: 'pa-1', alvo: T, titulo: 'Painel: suas contas em gráficos', texto: 'Serve para entender seus hábitos: onde gasta mais, em que dias e se está melhor ou pior que antes.' },
     { id: 'pa-2', alvo: '.periodo', titulo: 'Escolha o período', texto: 'Tudo na tela muda junto com o período marcado aqui.' },
-    { id: 'pa-3', alvo: '.barras', titulo: 'Toque para ver os gastos', texto: 'Cada barra é um assunto. O traço mostra quanto você gastou nele no período anterior.' },
+    { id: 'pa-3', alvo: '.cartoes-tag', titulo: 'Toque para ver os gastos', texto: 'Cada cartão é um assunto. A seta mostra se você gastou mais ou menos nele que no período anterior.' },
     { id: 'pa-4', alvo: '.cabecalho > button:not(.ajuda)', titulo: 'Pergunte com suas palavras', texto: 'Por exemplo: onde consigo economizar? A resposta usa só os totais, nunca a lista das suas compras.' }] },
   gastos: { passos: [
     { id: 'ga-1', alvo: T, titulo: 'Gastos: tudo o que você pagou', texto: 'Cada compra ou conta fica nesta lista, separada por dia.' }, mes, editar,
     { id: 'ga-2', alvo: '.busca', titulo: 'Procure uma compra', texto: 'Digite o nome do produto, da loja ou do assunto. Por exemplo: mercado.' },
     { id: 'ga-3', alvo: '.mais-filtros', titulo: 'Filtros', texto: 'Para ver só um tipo de gasto, só uma pessoa ou só um cartão.' }] },
+  cartoes: { passos: [
+    { id: 'ct-1', alvo: '.cartao-credito', titulo: 'A fatura de cada cartão', texto: 'Mostra quanto a fatura já soma, quando fecha e quando vence. Toque no valor para ver as compras.' },
+    { id: 'ct-2', alvo: '.cartao-credito .so-icone', titulo: 'Confira os dias', texto: 'No lápis, informe o vencimento e o fechamento que estão na sua fatura. Sem eles, a conta não fica certa.' },
+    { id: 'ct-3', alvo: '.proxima-fatura', titulo: 'O que já está comprometido', texto: 'São as parcelas de compras que você já fez e que vão cair na próxima fatura.' }] },
   ganhos: { passos: [
     { id: 'gh-1', alvo: ['.cabecalho .forte', T], titulo: 'Ganhos: o dinheiro que entra', texto: 'Anote aqui salário, bicos, vendas e ajuda da família. Sem isso, o Resumo não sabe quanto sobrou.' }, mes, editar] },
   metricas: { passos: [
