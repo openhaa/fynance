@@ -1,5 +1,11 @@
 // Regras puras, testadas em tests/regras.test.mjs.
-export const reais = (n) => Number(n || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+// Com o olho fechado, todo valor escrito na tela vira pontinhos, também para o leitor de tela. Campos de formulário continuam normais.
+let oculto = false;
+export const valoresOcultos = () => oculto;
+export const ocultarValores = (sim) => { oculto = Boolean(sim); };
+export const curto = (n) => (oculto ? '•••' : n.toLocaleString('pt-BR', { notation: 'compact', maximumFractionDigits: 1 }));
+export const reais = (n) => (oculto ? 'R$ ••••' : reaisDe(n));
+const reaisDe = (n) => Number(n || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 export const dataBR = (iso) => iso.split('-').reverse().join('/');
 export const hojeISO = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 export const semAcento = (t) => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();

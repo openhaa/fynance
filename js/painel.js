@@ -1,7 +1,8 @@
 // Contas do Painel, sem tela. Testadas em tests/painel.test.mjs.
 import { semAcento } from './regras.js';
+import { porMeio } from './faturas.js';
 import { ehConta, nomeLocal } from './metricas.js';
-import { porTag, tagsDe } from './tags.js';
+import { notaDe, porTag, tagsDe } from './tags.js';
 
 const iso = (d) => d.toISOString().slice(0, 10);
 const somaDias = (s, n) => { const d = new Date(`${s}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return iso(d); };
@@ -61,8 +62,8 @@ export function ritmo(movs, mes, hoje) {
   return { mes, antes: mesMais(mes, -1), atual: um(mes), anterior: um(mesMais(mes, -1)) };
 }
 
-const agrupar = (ls, nome) => { const r = new Map(); for (const m of ls) { const n = nome(m); if (!n) continue; const k = semAcento(n), g = r.get(k) || { nome: n, total: 0, vezes: 0 }; g.total += Number(m.valor); g.vezes++; r.set(k, g); } return r; };
-const ordenar = (m) => [...m.values()].map((g) => ({ ...g, total: centavos(g.total) })).filter((g) => g.total > 0).sort((a, b) => b.total - a.total);
+const agrupar = (ls, nome) => { const r = new Map(); for (const m of ls) { const n = nome(m); if (!n) continue; const k = semAcento(n), g = r.get(k) || { nome: n, total: 0, vezes: 0 }; g.total += Number(m.valor); g.vezes++; (g.notas ||= new Set()).add(notaDe(m)); r.set(k, g); } return r; };
+const ordenar = (m) => [...m.values()].map(({ notas, ...g }) => ({ ...g, compras: notas.size, total: centavos(g.total) })).filter((g) => g.total > 0).sort((a, b) => b.total - a.total);
 // Quem recebeu ou mandou o dinheiro. O genérico usa o nome limpo do banco e o apelido aprendido.
 export const lugar = (m, nomes = {}) => { if (m.detalhado) return m.local; const n = nomeLocal(m.local).replace(/^transfer[eê?]ncia recebida[^-]* - ([^-]+).*$/i, '$1').trim(); return nomes[semAcento(n)] || arrumar(n); };
 // Tira o prefixo do meio de pagamento, o número do CNPJ e as letras todas maiúsculas.
@@ -86,7 +87,7 @@ export function painel(movs, j, hoje, nomes = {}) {
     fluxo: fluxo(ls, j.de, j.ate), categorias, tags, tipos: { contas: centavos(tipos.contas), dia: centavos(tipos.dia), sem: centavos(tipos.sem) },
     semana: semana.map((v, i) => (dias[i] ? centavos(v / dias[i]) : 0)),
     lugares: ordenar(agrupar(gastos, (m) => lugar(m, nomes))), fontes: ordenar(agrupar(ls.filter((m) => m.natureza === 'ganho'), (m) => (m.detalhado && m.categoria ? m.categoria : lugar(m)))),
-    pagadores: ordenar(agrupar(gastos, (m) => m.dinheiro_de || m.pagador || 'Não informado')), quantos: ls.length,
+    meios: porMeio(gastos), pagadores: ordenar(agrupar(gastos, (m) => m.dinheiro_de || m.pagador || 'Não informado')), quantos: ls.length,
     maiores: [...gastos].sort((x, y) => y.valor - x.valor).slice(0, 8).map((m) => ({ data: m.data, nome: m.detalhado ? m.descricao : lugar(m, nomes), local: m.detalhado ? m.local : 'Fatura ou extrato', categoria: m.categoria, valor: Number(m.valor) })),
   };
 }

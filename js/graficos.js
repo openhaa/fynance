@@ -1,10 +1,10 @@
 // Gráficos em SVG, desenhados na largura real da tela. Cada um tem dica ao passar o dedo, setas do teclado e tabela.
 import { h, icone } from './ui.js';
-import { reais } from './regras.js';
+import { curto, reais } from './regras.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const s = (tag, at = {}, ...f) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(at)) if (v != null) e.setAttribute(k, v); e.append(...f.filter((x) => x != null)); return e; };
-export const curto = (n) => n.toLocaleString('pt-BR', { notation: 'compact', maximumFractionDigits: 1 });
+export { curto };
 const redondo = (n) => { if (!(n > 0)) return 1; const p = 10 ** Math.floor(Math.log10(n)); return [1, 1.5, 2, 3, 4, 5, 6, 8, 10].find((x) => x * p >= n - 1e-9) * p; };
 export const legenda = (series) => h('ul', { class: 'legenda' }, series.map((x) => h('li', { class: `amostra ${x.classe}` }, x.nome)));
 export const emTabela = (cab, linhas) => h('details', { class: 'em-tabela' }, h('summary', {}, 'Ver em tabela'), h('div', { class: 'rolar' }, h('table', {}, h('thead', {}, h('tr', {}, cab.map((c) => h('th', { scope: 'col' }, c)))), h('tbody', {}, linhas.map((l) => h('tr', {}, l.map((c, i) => (i ? h('td', {}, c) : h('th', { scope: 'row' }, c)))))))));
@@ -77,7 +77,7 @@ export function barras(lista, { classe = 'gastos', total, abrir, comparar = fals
   return h('ul', { class: `ranking barras ${classe}` }, lista.map((l) => {
     const b = h('span', { class: 'barra-valor' }), t = h('span', { class: `trilho${l.neutro ? ' neutro' : ''}`, 'aria-hidden': 'true' }, b); b.style.width = `${Math.max(0.8, (l.total / maior) * 100)}%`;
     if (comparar && l.antes > 0) { const a = h('i', { class: 'antes' }); a.style.left = `${(l.antes / maior) * 100}%`; t.append(a); }
-    const dentro = [h('span', { class: 'nome' }, l.nome), h('span', { class: 'parte' }, total ? `${Math.round((l.total / total) * 100)}%` : ''), h('span', { class: 'valor' }, reais(l.total)), t, l.nota && h('small', {}, l.nota)];
+    const dentro = [h('span', { class: 'nome' }, l.figura, l.nome), h('span', { class: 'parte' }, total ? `${Math.round((l.total / total) * 100)}%` : ''), h('span', { class: 'valor' }, reais(l.total)), t, l.nota && h('small', {}, l.nota)];
     return h('li', {}, abrir ? h('button', { onclick: () => abrir(l), title: `Ver ${l.nome}` }, dentro) : h('div', {}, dentro));
   }));
 }

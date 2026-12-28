@@ -50,11 +50,13 @@ export function sugerirTags(escolhidas, lista, ganho = false, max = 6) {
 }
 
 const centavos = (n) => Math.round(n * 100) / 100;
+// Itens da mesma nota são uma compra só.
+export const notaDe = (m) => (m.detalhado ? `${m.data}|${semAcento(m.local)}` : m.id);
 // Soma de cada tag. Um lançamento com três tags entra nas três.
 export function porTag(movs, menos = []) {
   const r = new Map(), fora = new Set(menos.map(chave));
-  for (const m of movs) for (const t of tagsDe(m)) { const k = chave(t); if (fora.has(k)) continue; const g = r.get(k) || { nome: t, total: 0, vezes: 0 }; g.total += Number(m.valor); g.vezes++; r.set(k, g); }
-  return [...r.values()].map((g) => ({ ...g, total: centavos(g.total) })).filter((g) => g.total > 0).sort((a, b) => b.total - a.total);
+  for (const m of movs) for (const t of tagsDe(m)) { const k = chave(t); if (fora.has(k)) continue; const g = r.get(k) || { nome: t, total: 0, vezes: 0, notas: new Set() }; g.total += Number(m.valor); g.vezes++; g.notas.add(notaDe(m)); r.set(k, g); }
+  return [...r.values()].map(({ notas, ...g }) => ({ ...g, compras: notas.size, total: centavos(g.total) })).filter((g) => g.total > 0).sort((a, b) => b.total - a.total);
 }
 // Tudo que tem todas as tags escolhidas no período. O que ainda não foi pago aparece à parte.
 export function analisarTags(movs, tags, ini, fim, hoje) {

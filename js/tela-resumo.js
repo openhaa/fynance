@@ -1,11 +1,11 @@
 // Aba Resumo: saldo do mês, doze meses de ganhos e gastos, tags e últimos lançamentos.
 import { h, icone, barra, nomeMes, somaMes } from './ui.js';
+import { iconeTag } from './icones-tag.js';
 import { simples } from './preferencias.js';
-import { reais, dataBR, hojeISO, resumo, porMes, podeLancar, podeEditar, contasAPagar, diasAte, prazo, atrasos } from './regras.js';
+import { curto, reais, dataBR, hojeISO, resumo, porMes, podeLancar, podeEditar, contasAPagar, diasAte, prazo, atrasos } from './regras.js';
 
 let memo = {}, fimGrafico = null;
 const meses = (movs, hoje) => { if (memo.movs !== movs) memo = { movs, r: porMes(movs, hoje) }; return memo.r; };
-const curto = (n) => n.toLocaleString('pt-BR', { notation: 'compact', maximumFractionDigits: 1 });
 
 export function telaResumo(E, { cabecalho, seletorMes, editar, irPara, mudarMes, pagar, primeiros }) {
   const hoje = hojeISO(), mes = E.mes || hoje.slice(0, 7), lancar = podeLancar(E.papel);
@@ -42,7 +42,7 @@ export function telaResumo(E, { cabecalho, seletorMes, editar, irPara, mudarMes,
     h('div', { class: 'duas' },
       h('section', { class: 'painel' }, h('h2', {}, 'Gastos por tag principal'), cats.length
         ? h('ul', { class: 'ranking' }, visiveis.map(([c, v]) => h('li', {}, h('button', { onclick: () => irPara('gastos', '', { tags: [c], principal: true }), title: `Ver gastos de ${c}` },
-          h('span', { class: 'nome' }, c), h('span', { class: 'parte' }, `${Math.round((v / r.gastos) * 100)}%`), h('span', { class: 'valor' }, reais(v)), barra(v / topo)))))
+          h('span', { class: 'nome' }, iconeTag(c), c), h('span', { class: 'parte' }, `${Math.round((v / r.gastos) * 100)}%`), h('span', { class: 'valor' }, reais(v)), barra(v / topo)))))
         : h('p', { class: 'fraco' }, 'Nenhum gasto neste mês.'),
       cats.length > 8 && h('button', { class: 'link', onclick: () => { E.todasCategorias = !E.todasCategorias; mudarMes(mes); } }, E.todasCategorias ? 'Mostrar menos' : `Mostrar todas as ${cats.length}`),
       r.genericos > 0 && h('p', { class: 'fraco nota' }, `${reais(r.genericos)} dos gastos ainda vêm só da fatura ou do extrato, sem os itens.`)),

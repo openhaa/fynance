@@ -2,7 +2,7 @@
 // Não grava nada: o site classifica e grava com a permissão da pessoa. Só dono e administrador podem usar.
 // Segredos necessários (Edge Functions > Secrets): PLUGGY_CLIENT_ID e PLUGGY_CLIENT_SECRET.
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { entrar, ErroPluggy, lerBanco } from "./pluggy.js";
+import { entrar, ErroPluggy, lerBanco, lerSituacao } from "./pluggy.js";
 
 const ORIGENS = ["https://fynance.ynfra.pro", "http://localhost:8765"];
 const cors = (origem: string | null) => ({
@@ -36,9 +36,10 @@ Deno.serve(async (req) => {
     const limite = new Date(Date.now() - JANELA * 86_400_000).toISOString().slice(0, 10);
     const bancos = await Promise.all(ligacoes.map(async (l) => {
       const desde = { extrato: l.desde_extrato > limite ? l.desde_extrato : limite, fatura: l.desde_fatura > limite ? l.desde_fatura : limite };
-      try { return { ligacao: l.id, desde, contas: await lerBanco(chave, l.item_id, desde) }; } catch (e) {
+      const situacao = lerSituacao(chave, l.item_id);
+      try { return { ligacao: l.id, desde, contas: await lerBanco(chave, l.item_id, desde), situacao: await situacao }; } catch (e) {
         if (!(e instanceof ErroPluggy)) console.error(e instanceof Error ? e.name : "erro");
-        return { ligacao: l.id, erro: e instanceof ErroPluggy ? e.message : "Não consegui ler este banco agora." };
+        return { ligacao: l.id, erro: e instanceof ErroPluggy ? e.message : "Não consegui ler este banco agora.", situacao: await situacao };
       }
     }));
     // Só a contagem vai para o registro, nunca os lançamentos.

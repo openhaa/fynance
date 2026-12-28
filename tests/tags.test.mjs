@@ -26,7 +26,7 @@ test('impostos em geral somam o IPTU', () => {
 });
 test('painel: a principal soma o total e todas as tags se repetem', () => {
   const p = painel(movs, { de: '2026-03-01', ate: HOJE, antesDe: '2026-02-01', antesAte: '2026-02-28' }, HOJE);
-  assert.equal(p.categorias.reduce((s, c) => s + c.total, 0), p.gastos); assert.deepEqual(p.tags.find((t) => t.nome === 'Imposto'), { nome: 'Imposto', total: 140, vezes: 2, antes: 7 });
+  assert.equal(p.categorias.reduce((s, c) => s + c.total, 0), p.gastos); assert.deepEqual(p.tags.find((t) => t.nome === 'Imposto'), { nome: 'Imposto', total: 140, vezes: 2, antes: 7, compras: 2 });
   assert.deepEqual(calorMeses(movs, HOJE, 2, HOJE, 8, true).linhas.find((l) => l.nome === 'Imposto').valores, [7, 140]); assert.deepEqual(calorMeses(movs, HOJE, 2, HOJE).linhas.find((l) => l.nome === 'Imposto').valores, [7, 40]);
 });
 test('limite por tag: cada uma soma tudo, e o total conta uma vez', () => {
