@@ -49,6 +49,9 @@ try {
     await p.waitForTimeout(900); assert.deepEqual(await p.evaluate(() => { const c = Object.keys(localStorage).find((k) => k.startsWith('fynance-preferencias')); return Object.keys(JSON.parse(localStorage.getItem(c))).sort(); }), ['dispensou', 'em', 'extras', 'modo', 'semGuia', 'vistos']);
     // Convite pelo WhatsApp.
     await aba(p, 'Pessoas'); await p.getByRole('button', { name: 'Gerar convite de conta' }).click(); assert.match(await p.getByRole('link', { name: 'Enviar pelo WhatsApp' }).getAttribute('href'), /^https:\/\/wa\.me\/\?text=.*convite%3Da{64}$/); await foto(p, `whatsapp-${w}`);
+    // Convite aberto aparece na lista e pode ser cancelado, com confirmação.
+    await p.getByRole('button', { name: 'Fechar' }).click(); const convites = p.locator('section', { has: p.getByRole('heading', { name: 'Convites abertos' }) }); await convites.getByText('Conta nova no Fynance').waitFor(); await foto(p, `convites-${w}`);
+    await convites.getByRole('button', { name: 'Cancelar' }).click(); await convites.getByRole('button', { name: 'Confirmar?' }).click(); await convites.waitFor({ state: 'detached' }); assert.ok(await p.evaluate(() => R.some(([n, a]) => n === 'cancelar_convite' && a.convite)));
     assert.deepEqual(e, []); await p.close(); console.log(`ok ${w}`);
   }
 } finally { await nav.close(); srv.close(); }

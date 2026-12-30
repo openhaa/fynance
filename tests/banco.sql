@@ -36,6 +36,8 @@ insert into public.ganhos (controle_id, id_externo, data, local, descricao, valo
 \i banco/022-tags.sql
 \i banco/023-tags-do-dryver.sql
 \i banco/024-cartoes-e-faturas.sql
+\i banco/025-acessos.sql
+\i banco/026-contagem-antiga.sql
 create function pg_temp.igual(o text, a anyelement, b anyelement) returns void language plpgsql as $$
 begin if a is distinct from b then raise exception 'FALHOU %: % <> %', o, a, b; end if; raise notice 'ok %', o; end $$;
 create function pg_temp.falha(o text, q text) returns void language plpgsql as $$
@@ -340,20 +342,21 @@ select pg_temp.falha('admin liga um banco pelo site', $$insert into public.ligac
 select pg_temp.falha('admin troca a conexão', $$update public.ligacoes_banco set item_id = gen_random_uuid()$$);
 select pg_temp.sou(2); select pg_temp.igual('lançador não vê ligações', (select count(*) from public.ligacoes_banco), 0::bigint); select pg_temp.falha('lançador grava coleta', $$select pg_temp.coleta_tags('[]')$$);
 select pg_temp.sou(5); select pg_temp.falha('estranho grava coleta', $$select pg_temp.coleta_tags('[]')$$);
+create function pg_temp.ia(t text, n int) returns boolean language sql as $$ select public.contar_ia((select controle_id from public.membros where user_id = auth.uid() order by papel desc limit 1), t, n) $$;
 -- Convidados: o convite só é conferido pelo servidor, e a IA tem limite por pessoa.
 select pg_temp.falha('pessoa comum confere convite', $$select public.conferir_convite('x')$$);
 select pg_temp.falha('pessoa lê o uso da IA', $$select * from private.uso_ia$$);
-select pg_temp.igual('foto cabe no limite', public.contar_ia('foto', 8), true); select pg_temp.igual('mais fotos cabem', public.contar_ia('foto', 32), true);
-select pg_temp.igual('passou do limite', public.contar_ia('foto', 1), false); select pg_temp.igual('pergunta conta à parte', public.contar_ia('pergunta', 1), true);
-select pg_temp.falha('uso negativo', $$select public.contar_ia('foto', -5)$$); select pg_temp.falha('uso inventado', $$select public.contar_ia('outro', 1)$$);
-select pg_temp.sou(1); select public.contar_ia('foto', 100); select pg_temp.igual('gestor não tem limite', public.contar_ia('foto', 100), true);
+select pg_temp.igual('foto cabe no limite', pg_temp.ia('foto', 8), true); select pg_temp.igual('mais fotos cabem', pg_temp.ia('foto', 32), true);
+select pg_temp.igual('passou do limite', pg_temp.ia('foto', 1), false); select pg_temp.igual('pergunta conta à parte', pg_temp.ia('pergunta', 1), true);
+select pg_temp.falha('uso negativo', $$select pg_temp.ia('foto', -5)$$); select pg_temp.falha('uso inventado', $$select pg_temp.ia('outro', 1)$$);
+select pg_temp.sou(1); select pg_temp.ia('foto', 100); select pg_temp.igual('gestor não tem limite', pg_temp.ia('foto', 100), true);
 create temp table c1 as select public.criar_convite() v; grant all on c1 to service_role;
 reset role; grant usage on schema public to service_role; grant execute on all functions in schema pg_temp to service_role; set role service_role;
 select pg_temp.igual('convite inventado', public.conferir_convite('x'), false);
 select pg_temp.igual('convite vale cinco vezes', (select count(*) from generate_series(1, 7) n where public.conferir_convite((select v from c1) || left(n::text, 0))), 5::bigint);
 reset role; set role anon;
 select pg_temp.falha('anônimo confere convite', $$select public.conferir_convite('x')$$);
-select pg_temp.falha('anônimo usa a IA', $$select public.contar_ia('foto', 1)$$);
+select pg_temp.falha('anônimo usa a IA', $$select pg_temp.ia('foto', 1)$$);
 select pg_temp.falha('anônimo lê ligações', $$select * from public.ligacoes_banco$$);
 select pg_temp.falha('anônimo grava coleta', $$select public.gravar_coleta(gen_random_uuid(), '{}')$$);
 select pg_temp.falha('anônimo lê dívidas', $$select * from public.dividas$$);
@@ -420,3 +423,39 @@ insert into public.contas (controle_id, pessoa, instituicao, vencimento, fechame
 select pg_temp.igual('admin informa os dias da fatura', (select vencimento * 100 + fechamento from public.contas where instituicao = 'Banco X'), 1306);
 select pg_temp.falha('dia 32', $$update public.contas set vencimento = 32 where instituicao = 'Banco X'$$);
 select pg_temp.sou(2); with x as (update public.contas set vencimento = 1 returning 1) select pg_temp.igual('lançador não muda os dias', (select count(*) from x), 0::bigint);
+-- Convites e limite de IA (025).
+reset role;
+insert into auth.users select ('00000000-0000-0000-0000-00000000000' || n)::uuid, 'u' || n || '@x', now(), null from generate_series(7, 9) n; insert into public.controles (id, nome) values ('10000000-0000-0000-0000-000000000009', 'Convites');
+insert into public.membros values ('10000000-0000-0000-0000-000000000009', '00000000-0000-0000-0000-000000000001', 'dono', 'u1@x'), ('10000000-0000-0000-0000-000000000009', '00000000-0000-0000-0000-000000000007', 'admin', 'u7@x');
+create temp table c2 (n text, v text); grant all on c2 to authenticated, service_role; set role authenticated;
+create function pg_temp.abertos(c uuid) returns bigint language sql as $$ select count(*) from public.listar_convites(c) $$;
+\set conv '''10000000-0000-0000-0000-000000000009'''
+select pg_temp.sou(7); insert into c2 select 'a', public.criar_convite(:conv, 'admin'); insert into c2 select 'b', public.criar_convite(:conv, 'leitor');
+select pg_temp.igual('admin vê os convites abertos', pg_temp.abertos(:conv), 2::bigint); select pg_temp.falha('admin não vê convites de conta', $$select * from public.listar_convites()$$);
+select pg_temp.sou(1); select pg_temp.igual('dono vê quem criou', (select min(criado_por) from public.listar_convites(:conv)), 'u7@x');
+select public.mudar_papel(:conv, '00000000-0000-0000-0000-000000000007', 'lancador'); select pg_temp.igual('rebaixado perde os convites', pg_temp.abertos(:conv), 0::bigint);
+select pg_temp.sou(8); select pg_temp.falha('convite de quem foi rebaixado', $$select public.aceitar_convite((select v from c2 where n = 'b'))$$);
+select pg_temp.sou(1); select public.mudar_papel(:conv, '00000000-0000-0000-0000-000000000007', 'admin');
+select pg_temp.sou(7); select pg_temp.igual('voltar a ser admin não revive o convite', pg_temp.abertos(:conv), 0::bigint); insert into c2 select 'c', public.criar_convite(:conv, 'admin');
+select pg_temp.sou(1); select public.remover_membro(:conv, '00000000-0000-0000-0000-000000000007');
+select pg_temp.sou(7); select pg_temp.falha('removido volta com o próprio convite', $$select public.aceitar_convite((select v from c2 where n = 'c'))$$); select pg_temp.falha('removido vê convites', $$select * from public.listar_convites('10000000-0000-0000-0000-000000000009')$$);
+-- Mesmo que o convite sobre, ele não vale se quem criou não pode mais convidar.
+reset role; insert into private.convites (hash, controle_id, papel, criado_por) values (sha256(convert_to('sobra', 'UTF8')), :conv, 'admin', '00000000-0000-0000-0000-000000000007');
+set role service_role; select pg_temp.igual('sobra não cria conta', public.conferir_convite('sobra'), false); reset role; set role authenticated;
+select pg_temp.falha('sobra não entra', $$select public.aceitar_convite('sobra')$$);
+select pg_temp.sou(1); insert into c2 select 'd', public.criar_convite(:conv, 'leitor'); insert into c2 select 'id', id::text from public.listar_convites(:conv);
+select pg_temp.sou(5); select pg_temp.falha('estranho cancela convite', $$select public.cancelar_convite((select v::uuid from c2 where n = 'id'))$$);
+select pg_temp.sou(1); select public.cancelar_convite((select v::uuid from c2 where n = 'id')); select pg_temp.falha('cancelar duas vezes', $$select public.cancelar_convite((select v::uuid from c2 where n = 'id'))$$);
+select pg_temp.sou(8); select pg_temp.falha('convite cancelado', $$select public.aceitar_convite((select v from c2 where n = 'd'))$$);
+select pg_temp.sou(1); insert into c2 select 'e', public.criar_convite(:conv, 'lancador'); select pg_temp.sou(8); select pg_temp.igual('convite do dono continua valendo', public.aceitar_convite((select v from c2 where n = 'e')), :conv::uuid);
+-- No controle do gestor o limite é de cada pessoa; no de um convidado, é de todos juntos.
+select pg_temp.igual('no controle do gestor conta por pessoa', public.contar_ia(:conv, 'foto', 40), true); select pg_temp.igual('e acaba por pessoa', public.contar_ia(:conv, 'foto', 1), false);
+select pg_temp.sou(5); insert into c2 select 'prima', controle_id::text from public.membros where user_id = auth.uid() and papel = 'dono'; insert into c2 select 'f', public.criar_convite((select v::uuid from c2 where n = 'prima'), 'lancador'); insert into c2 select 'g', public.criar_convite((select v::uuid from c2 where n = 'prima'), 'leitor');
+select pg_temp.sou(9); select public.aceitar_convite((select v from c2 where n = 'f'));
+select pg_temp.igual('conta convidada não ganha limite novo', public.contar_ia((select v::uuid from c2 where n = 'prima'), 'foto', 1), false); select pg_temp.igual('pergunta soma com a da dona', public.contar_ia((select v::uuid from c2 where n = 'prima'), 'pergunta', 20), false);
+select pg_temp.falha('IA em controle alheio', $$select public.contar_ia('10000000-0000-0000-0000-000000000009', 'foto', 1)$$); select pg_temp.falha('contagem antiga', $$select public.contar_ia('foto', 1)$$);
+-- Empresas: quem só lança cadastra, mas não renomeia.
+select pg_temp.sou(8); insert into public.empresas values (:conv, '11222333000181', 'LOJA LTDA', null, 'Loja'); insert into public.empresas values (:conv, '11222333000181', 'LOJA LTDA', null, 'Trocada') on conflict (controle_id, cnpj) do nothing;
+with x as (update public.empresas set nome = 'Trocada' where controle_id = :conv returning 1) select pg_temp.igual('lançador não renomeia empresa', (select count(*) from x), 0::bigint);
+select pg_temp.falha('lançador regrava empresa', $$insert into public.empresas values ('10000000-0000-0000-0000-000000000009', '11222333000181', 'LOJA LTDA', null, 'Trocada') on conflict (controle_id, cnpj) do update set nome = excluded.nome$$);
+select pg_temp.sou(1); with x as (update public.empresas set nome = 'Certa' where controle_id = :conv returning 1) select pg_temp.igual('dono renomeia empresa', (select count(*) from x), 1::bigint);

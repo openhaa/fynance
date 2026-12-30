@@ -63,7 +63,8 @@ export const lerQR = (corpo) => funcao('ler-qr', corpo);
 export const inserir = (t, linha) => ok(sb.from(t).insert(linha));
 async function umaLinha(p) { if (!(await ok(p)).length) throw new Error('Seu acesso não permite esta ação.'); }
 export const empresas = (c) => ok(sb.from('empresas').select('*').eq('controle_id', c));
-export const gravarEmpresas = (linhas) => ok(sb.from('empresas').upsert(linhas, { onConflict: 'controle_id,cnpj' }));
+// Quem só lança cadastra empresa nova; o nome das que já existem fica como está.
+export const gravarEmpresas = (linhas, edita) => ok(sb.from('empresas').upsert(linhas, { onConflict: 'controle_id,cnpj', ignoreDuplicates: !edita }));
 export const contas = (c) => ok(sb.from('contas').select('*').eq('controle_id', c));
 export const gravarConta = (linha) => ok(sb.from('contas').upsert(linha, { onConflict: 'controle_id,pessoa,instituicao', ignoreDuplicates: true }));
 export const apagarConta = ({ controle_id, pessoa, instituicao }) => umaLinha(sb.from('contas').delete().eq('controle_id', controle_id).eq('pessoa', pessoa).eq('instituicao', instituicao).select('pessoa'));

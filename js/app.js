@@ -36,7 +36,7 @@ import { candidatos, contasDe, dePagador, diasDeAtraso, emDias, mesmasPartes, BA
 
 const $ = (s, r = document) => r.querySelector(s);
 const app = $('#app'), janela = $('#janela');
-const E = { usuario: null, acesso: {}, controles: [], atual: null, papel: null, aba: 'resumo', gastos: [], ganhos: [], movs: [], membros: [], contas: [], pagamentos: [], dividas: [], canais: [], negociacoes: [], orcamentos: [], metas: [], bens: [], saldos: [], regras_categoria: [], recorrentes_ocultos: [], nomes: {}, filtros: {}, porFatura: false, gruposAbertos: new Set(), transacoes: [], mes: hojeISO().slice(0, 7), busca: '', limite: 60 };
+const E = { usuario: null, acesso: {}, controles: [], atual: null, papel: null, aba: 'resumo', gastos: [], ganhos: [], movs: [], membros: [], convites: [], contas: [], pagamentos: [], dividas: [], canais: [], negociacoes: [], orcamentos: [], metas: [], bens: [], saldos: [], regras_categoria: [], recorrentes_ocultos: [], nomes: {}, filtros: {}, porFatura: false, gruposAbertos: new Set(), transacoes: [], mes: hojeISO().slice(0, 7), busca: '', limite: 60 };
 
 const campo = (rotulo, nome, attrs = {}) => h('label', {}, rotulo, h('input', { name: nome, ...attrs }));
 const escolha = (rotulo, nome, ops, valor, attrs = {}) => {
@@ -150,6 +150,7 @@ async function carregar() {
   E.duvidas = edita ? (await db.todos('transacoes', c, 'id,data,descricao,valor,tipo', { motivo: DUVIDA })).filter((t) => semLigacao.has(t.id)) : [];
   const fora = new Set(E.duvidas.map((t) => t.id));
   E.transacoes = movs.some((m) => m.conferir) && edita ? (await db.todos('transacoes', c, '*', { conferir: true })).filter((t) => t.conferir && !fora.has(t.id)) : [];
+  E.convites = [...(edita ? await db.rpc('listar_convites', { controle: c }) : []), ...(E.acesso.gestor ? await db.rpc('listar_convites', {}) : [])];
   E.sugestoes = edita ? (await db.sugerirRepasses(c)).filter((s) => !fora.has(s.compra_id)) : [];
 }
 // A compra paga com dinheiro de outra pessoa mostra quem mandou o dinheiro.
@@ -353,7 +354,7 @@ function editar(tabela, l = null, inicial = null) {
       const ids = l ? irmaos.map((g) => g.id) : [novo];
       await db.dividir(E.atual.id, ids, partes); if (!partes) await db.alterarVarios('gastos', ids, pagou.valor());
     }
-    if (empresa) await db.gravarEmpresas([{ ...empresa, nome: linha.local, controle_id: E.atual.id }]);
+    if (empresa) await db.gravarEmpresas([{ ...empresa, nome: linha.local, controle_id: E.atual.id }], podeEditar(E.papel));
     if (!l || conta.length || outraConta || divide || (gasto && Math.max(linha.parcelas, l.parcelas) > 1)) await db.rpc('cruzar', { controle: E.atual.id });
     janela.close(); avisar('Salvo.'); await recarregar();
   },
@@ -569,7 +570,8 @@ function telaPessoas() {
     abrirJanela('Convite criado', h('p', {}, texto), h('input', { readonly: true, value: link, 'aria-label': 'Link do convite', onfocus: (ev) => ev.target.select() }),
       h('button', { class: 'forte', onclick: () => tentar(async () => { await navigator.clipboard.writeText(link); avisar('Link copiado.'); }) }, icone('copiar'), 'Copiar link'),
       h('a', { class: 'botao centro', href: `https://wa.me/?text=${encodeURIComponent(recado)}`, target: '_blank', rel: 'noopener noreferrer' }, 'Enviar pelo WhatsApp'),
-      h('p', { class: 'fraco' }, 'Mande só para a pessoa convidada. Quem abrir o link primeiro usa o convite.'));
+      h('p', { class: 'fraco' }, 'Mande só para a pessoa convidada. Quem abrir o link primeiro usa o convite. Dá para cancelar em Pessoas enquanto ninguém usar.'));
+    tentar(recarregar);
   };
   return [cabecalho('Pessoas'), h('div', { class: 'duas pessoas-colunas' }, h('section', { class: 'painel' }, h('h2', {}, `Quem acessa ${E.atual.nome}`), h('ul', { class: 'lista pessoas' }, E.membros.map((m) => {
     const eu = m.user_id === E.usuario.id, fixo = m.papel === 'dono' || !manda || eu;
@@ -587,6 +589,12 @@ function telaPessoas() {
     manda && formulario(async (d) => { await db.gravarConta({ controle_id: E.atual.id, pessoa: d.pessoa.trim(), instituicao: d.instituicao.trim() }); await recarregar(); },
       h('div', { class: 'dupla' }, campo('De quem', 'pessoa', { required: true, maxlength: 60, list: 'd-pessoa' }), campo('Instituição', 'instituicao', { required: true, maxlength: 60, list: 'd-banco' })),
       sugestoes('d-pessoa', [...contasDe(E.contas, E.movs).keys()]), sugestoes('d-banco', BANCOS), enviarBtn('Adicionar'))),
+  E.convites.length > 0 && h('section', { class: 'painel' }, h('h2', {}, 'Convites abertos'), h('p', { class: 'fraco' }, 'Links que ninguém usou ainda. Se mandou para a pessoa errada, cancele e gere outro.'), h('ul', { class: 'lista pessoas' }, E.convites.map((c) => h('li', {},
+    h('span', { class: 'meio' }, c.papel ? PAPEIS[c.papel][0] : 'Conta nova no Fynance', h('small', {}, `Criado por ${c.criado_por || 'alguém que saiu'}. Vale até ${new Date(c.expira_em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}`)),
+    h('button', { class: 'perigo', onclick: (ev) => {
+      if (!ev.target.dataset.certeza) { ev.target.dataset.certeza = 1; ev.target.textContent = 'Confirmar?'; return; }
+      tentar(async () => { try { await db.rpc('cancelar_convite', { convite: c.id }); avisar('Convite cancelado. O link não funciona mais.'); } finally { await recarregar(); } }, ev.target);
+    } }, 'Cancelar'))))),
   manda && h('section', { class: 'painel convidar' }, h('h2', {}, 'Convidar para este controle'), formulario(async (d) => {
     mostrarLink(await db.rpc('criar_convite', { controle: E.atual.id, papel: d.papel }), `Quem abrir o link entra em ${E.atual.nome} como ${PAPEIS[d.papel][0].toLowerCase()}. Vale por 7 dias, para uma pessoa.`);
   }, escolha('Permissão', 'papel', papeis, 'lancador'), enviarBtn('Gerar convite'))),

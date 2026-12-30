@@ -162,7 +162,7 @@ export function abrirNota(E, d) {
         for (const n of pagas) await db.alterarVarios('gastos', n.quita.ids, { a_pagar: false, data: n.data, vencimento: n.quita.data, pagador: n.pagador || null, instituicao: n.instituicao || null });
         for (const n of usadas) if (n.partes) await db.dividir(este.controle, n.quita?.ids || n.ids, n.partes);
         const empresas = new Map(usadas.filter((n) => n.empresa).map((n) => [n.cnpj, { controle_id: este.controle, cnpj: n.cnpj, razao_social: n.empresa.razao_social, nome_fantasia: n.empresa.nome_fantasia, nome: n.local.trim() }]));
-        if (empresas.size) await db.gravarEmpresas([...empresas.values()]);
+        if (empresas.size) await db.gravarEmpresas([...empresas.values()], podeEditar(E.papel));
       } catch (e) { d.avisar(e.message, true); }
       // Os itens já estão salvos: se o cruzamento falhar, ele se refaz no próximo lançamento.
       try { await db.rpc('cruzar', { controle: este.controle }); } finally { await d.recarregar(); }

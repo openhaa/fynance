@@ -77,8 +77,8 @@ Deno.serve(async (req) => {
 
     const itens = lista(corpo.nomear).slice(0, 150).map((i, n) => ({ n, texto: texto(i?.texto, 160), medida: texto(i?.medida, 12), parecidos: lista(i?.parecidos).slice(0, 5).map((p) => texto(p, 90)) }));
     if (!itens.length) return resp({ erro: "Pedido inválido." }, 400);
-    // Limite mensal por pessoa, contado no banco (banco/021-convidados.sql).
-    const { data: cabe, error: semConta } = await sb.rpc("contar_ia", { tipo: "nome", quantos: itens.length });
+    // Limite mensal do controle, contado no banco (banco/025-acessos.sql).
+    const { data: cabe, error: semConta } = await sb.rpc("contar_ia", { controle: String(corpo.controle), tipo: "nome", quantos: itens.length });
     if (semConta) throw new Error("limite de IA");
     if (!cabe) return resp({ erro: "As sugestões de nome deste mês acabaram. Escreva o nome do item." }, 429);
 

@@ -5,6 +5,7 @@ import Anthropic from "npm:@anthropic-ai/sdk@1.25.0";
 import { betaZodOutputFormat } from "npm:@anthropic-ai/sdk@1.25.0/helpers/beta/zod";
 import { z } from "npm:zod@4";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { PDFDocument } from "npm:pdf-lib@1.17.1";
 
 const ORIGENS = ["https://fynance.ynfra.pro", "http://localhost:8765"];
 const cors = (origem: string | null) => ({
@@ -97,10 +98,13 @@ Deno.serve(async (req) => {
 
     const partes = Array.isArray(corpo.partes) ? corpo.partes : [];
     if (!partes.length || partes.length > 8 || partes.some((p: { tipo?: string; data?: unknown }) => !TIPOS.includes(p?.tipo || "") || typeof p.data !== "string" || !p.data)) return resp({ erro: "Foto ou PDF inválido." }, 400);
+    if (partes.reduce((n: number, p: { data: string }) => n + p.data.length, 0) > 13_000_000) return resp({ erro: "Arquivo grande demais. Envie menos fotos por vez." }, 413);
+    // O site manda uma página por parte, e é assim que o limite é contado.
+    for (const p of partes) if (p.tipo === "application/pdf" && await PDFDocument.load(p.data).then((d) => d.getPageCount(), () => 0) !== 1) return resp({ erro: "Foto ou PDF inválido." }, 400);
     const hoje = /^\d{4}-\d{2}-\d{2}$/.test(corpo.hoje || "") ? corpo.hoje : new Date().toISOString().slice(0, 10);
 
-    // Limite mensal por pessoa, contado no banco (banco/021-convidados.sql).
-    const { data: cabe, error: semConta } = await sb.rpc("contar_ia", { tipo: "foto", quantos: partes.length });
+    // Limite mensal do controle, contado no banco (banco/025-acessos.sql).
+    const { data: cabe, error: semConta } = await sb.rpc("contar_ia", { controle: String(corpo.controle), tipo: "foto", quantos: partes.length });
     if (semConta) throw new Error("limite de IA");
     if (!cabe) return resp({ erro: "Você já usou as leituras de foto deste mês. O QR Code e a digitação continuam funcionando." }, 429);
 
