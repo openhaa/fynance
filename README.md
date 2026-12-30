@@ -12,6 +12,9 @@ As regras ficam no banco (`banco/`), com RLS em todas as tabelas. O repositório
 - **Explicações:** cada tela se explica na primeira visita, e o botão de interrogação repete (`js/guia.js`). Os textos ficam em `js/guia-textos.js`: tela nova ganha uma entrada lá, e o que já foi explicado em outra tela não se repete.
 - **Limite da IA:** por mês, 40 fotos ou páginas de nota, 20 perguntas e 300 nomes de itens. O limite é do dono do controle e soma todas as pessoas dele; nos controles do gestor, conta por pessoa. Gestor do site não tem limite. Os números ficam em `private.config` (`banco/021-convidados.sql`).
 
+## Cópia de segurança
+Todo dia uma cópia do banco, trancada com senha, vai para o Google Drive (`supabase/functions/copiar-banco`, publicada com `verify_jwt` desligado, e `copia/drive.gs`). Como instalar e restaurar: `copia/README.md`.
+
 ## Detalhado no lugar do genérico
 Extratos e faturas entram como transações genéricas. Quando a compra detalhada aparece, ela substitui a genérica (valor igual e até 3 dias de diferença).
 Se houver mais de uma compra possível, o lançamento vai para **Conferir**.
