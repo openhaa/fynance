@@ -40,10 +40,12 @@ export const faltouCodigo = (e) => /código das duas etapas/.test(e?.message);
 export const faltaCodigo = async () => { const n = await ok(sb.auth.mfa.getAuthenticatorAssuranceLevel()); return n.nextLevel === 'aal2' && n.currentLevel !== 'aal2'; };
 // Ativar as duas etapas encerra o acesso dos outros aparelhos. Sem internet, na dúvida, o acesso continua.
 export const acessoEncerrado = async () => { const { error } = await sb.auth.getUser(); return Boolean(error) && !/fetch|network|load failed/i.test(`${error.name} ${error.message}`); };
+// Nome da conta dentro do aplicativo de códigos. O logo quem escolhe é o aplicativo: o QR Code não tem campo para isso.
+export const NOME_NO_APP = 'fynance by Ynfra.pro';
 export async function prepararEtapas() {
   // Uma tentativa que ficou pela metade impediria começar de novo.
   for (const f of (await ok(sb.auth.mfa.listFactors())).all) if (f.status !== 'verified') await ok(sb.auth.mfa.unenroll({ factorId: f.id }));
-  const { id, totp } = await ok(sb.auth.mfa.enroll({ factorType: 'totp', friendlyName: 'Fynance', issuer: 'Fynance' }));
+  const { id, totp } = await ok(sb.auth.mfa.enroll({ factorType: 'totp', friendlyName: 'Fynance', issuer: NOME_NO_APP }));
   return { id, chave: totp.secret, qr: totp.qr_code, endereco: totp.uri };
 }
 export async function enviarCodigo(codigo, fator) {
