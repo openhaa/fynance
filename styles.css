@@ -345,3 +345,7 @@ a.botao.centro{justify-content:center}
 @media(max-width:480px){header{gap:8px;padding-inline:12px}.casca .marca-fynance img:last-child{display:none}.troca-controle{flex:1 1 auto}}
 
 @media(max-width:480px){.cartoes-tag button{padding:12px;gap:2px 8px}.cartoes-tag .nome{font-size:.875rem}.cartoes-tag img{width:28px;height:28px}}
+
+/* Verificação em duas etapas */
+.etiqueta.ligada{color:var(--verde);vertical-align:middle}.qr-etapas{justify-self:center;margin-inline:auto;padding:10px;border-radius:12px;background:#fff}.chave-etapas{margin-top:6px;padding:12px;border:1px solid var(--linha);border-radius:var(--r-controle);background:var(--elevado);letter-spacing:.06em;user-select:all}
+[name=codigo]{font-size:1.25rem;letter-spacing:.2em}.entrada details{margin-top:20px}.entrada summary{min-height:44px;color:var(--fraco);cursor:pointer}

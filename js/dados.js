@@ -13,6 +13,9 @@ function traduz(e) {
     [/rate limit|security purposes/i, 'Muitas tentativas. Aguarde alguns minutos.'],
     [/not authorized/i, 'O envio de e-mails ainda não está liberado para este endereço. Avise quem administra o site.'],
     [/at least (\d+) char|weak/i, 'Use uma senha mais longa, com letras e números.'],
+    [/Invalid TOTP|mfa.*(verification|invalid)/i, 'Código incorreto. Espere o próximo aparecer no aplicativo e tente de novo.'],
+    [/challenge.*expired/i, 'Este código venceu. Digite o mais novo.'],
+    [/session.*(missing|not exist)|session_not_found/i, 'O seu acesso neste aparelho terminou. Entre de novo.'],
     [/Failed to fetch|NetworkError|Load failed/i, 'Sem conexão com a internet.'],
     [/row-level security|permission denied/i, 'Seu acesso não permite esta ação.'],
     [/duplicate key/i, 'Esta nota já foi lançada.'],
@@ -30,6 +33,28 @@ export const recuperar = (email) => ok(sb.auth.resetPasswordForEmail(email, { re
 export const trocarSenha = (password) => ok(sb.auth.updateUser({ password }));
 export const guardarPreferencias = (fynance) => ok(sb.auth.updateUser({ data: { fynance } }));
 export const sair = () => ok(sb.auth.signOut());
+export const sairDaqui = () => ok(sb.auth.signOut({ scope: 'local' }));
+
+// Duas etapas (js/duas-etapas.js). O nível "aal2" é o da sessão que já passou pelo código.
+export const faltouCodigo = (e) => /código das duas etapas/.test(e?.message);
+export const faltaCodigo = async () => { const n = await ok(sb.auth.mfa.getAuthenticatorAssuranceLevel()); return n.nextLevel === 'aal2' && n.currentLevel !== 'aal2'; };
+// Ativar as duas etapas encerra o acesso dos outros aparelhos. Sem internet, na dúvida, o acesso continua.
+export const acessoEncerrado = async () => { const { error } = await sb.auth.getUser(); return Boolean(error) && !/fetch|network|load failed/i.test(`${error.name} ${error.message}`); };
+export async function prepararEtapas() {
+  // Uma tentativa que ficou pela metade impediria começar de novo.
+  for (const f of (await ok(sb.auth.mfa.listFactors())).all) if (f.status !== 'verified') await ok(sb.auth.mfa.unenroll({ factorId: f.id }));
+  const { id, totp } = await ok(sb.auth.mfa.enroll({ factorType: 'totp', friendlyName: 'Fynance', issuer: 'Fynance' }));
+  return { id, chave: totp.secret, qr: totp.qr_code, endereco: totp.uri };
+}
+export async function enviarCodigo(codigo, fator) {
+  const factorId = fator || (await ok(sb.auth.mfa.listFactors())).totp[0]?.id;
+  if (!factorId) throw new Error('As duas etapas desta conta foram desativadas. Volte para o começo e entre de novo.');
+  await ok(sb.auth.mfa.challengeAndVerify({ factorId, code: codigo.replace(/\D/g, '') }));
+}
+export async function desligarEtapas() {
+  for (const f of (await ok(sb.auth.mfa.listFactors())).all) await ok(sb.auth.mfa.unenroll({ factorId: f.id }));
+  await ok(sb.auth.refreshSession());
+}
 export const aoMudar = (f) => sb.auth.onAuthStateChange((ev) => f(ev));
 
 export const rpc = (nome, args) => ok(sb.rpc(nome, args));

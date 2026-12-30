@@ -1,6 +1,7 @@
 // Aba Ajuda: modo simples ou completo, para que serve cada tela, letras maiores e atalho no celular.
 import { h, icone } from './ui.js';
 import { podeEditar, podeLancar } from './regras.js';
+import { painelEtapas } from './duas-etapas.js';
 import { preferencias, mudarPreferencias, simples, letraGrande, mudarLetra } from './preferencias.js';
 
 export const BASICAS = ['resumo', 'gastos', 'ganhos', 'pessoas', 'ajuda'], SO_EDITA = ['importar', 'conferir'];
@@ -34,7 +35,8 @@ function atalho() {
     instalar ? h('button', { type: 'button', onclick: async () => { await instalar.prompt(); instalar = null; } }, icone('celular'), 'Instalar agora') : h('ol', { class: 'passos-ajuda' }, passos.map((p) => h('li', {}, p))));
 }
 
-export function telaAjuda(E, { cabecalho, desenhar, irPara, avisar }, ABAS) {
+export function telaAjuda(E, pecas, ABAS) {
+  const { cabecalho, desenhar, irPara, avisar } = pecas;
   const P = preferencias(), basico = simples(), mudar = (x) => { mudarPreferencias(x); desenhar(); };
   const telas = Object.keys(FUNCOES).filter((a) => podeEditar(E.papel) || !SO_EDITA.includes(a));
   const chave = (a) => { const fixa = !basico || BASICAS.includes(a); return !fixa && h('label', { class: 'marcar' }, h('input', { type: 'checkbox', checked: P.extras.includes(a), 'data-foco': `liga-${a}`, 'aria-label': `Mostrar ${ABAS[a][0]} no menu`, onchange: (ev) => mudar({ extras: ev.target.checked ? [...P.extras, a] : P.extras.filter((x) => x !== a) }) }), 'No menu'); };
@@ -43,6 +45,7 @@ export function telaAjuda(E, { cabecalho, desenhar, irPara, avisar }, ABAS) {
     h('div', { class: 'duas iguais' }, h('div', { class: 'pilha' },
       h('section', { class: 'painel' }, h('h2', {}, 'Como você quer usar'), modos((modo) => mudar({ modo }))),
       h('section', { class: 'painel' }, h('h2', {}, 'Tamanho das letras'), h('div', { class: 'segmentos', role: 'group', 'aria-label': 'Tamanho das letras' }, tamanho(false, 'Normal'), tamanho(true, 'Grande'))),
+      painelEtapas(E, pecas),
       atalho(),
       h('section', { class: 'painel' }, h('h2', {}, 'Explicações'), h('p', { class: 'fraco' }, 'Aparecem na primeira vez em cada tela. O botão com a interrogação mostra de novo quando quiser.'),
         h('div', { class: 'acoes' }, h('button', { type: 'button', onclick: () => { mudarPreferencias({ vistos: [], semGuia: false }); avisar('As explicações vão aparecer de novo.'); irPara('resumo'); } }, 'Ver tudo de novo'),
