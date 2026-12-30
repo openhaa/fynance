@@ -47,8 +47,8 @@ Deno.serve(async (req) => {
       .map((a: { pergunta?: unknown; resposta?: unknown }) => ({ pergunta: String(a?.pergunta ?? "").slice(0, 500), resposta: String(a?.resposta ?? "").slice(0, 2500) }))
       .filter((a: { pergunta: string; resposta: string }) => a.pergunta && a.resposta);
 
-    // Limite mensal por pessoa, contado no banco (banco/021-convidados.sql).
-    const { data: cabe, error: semConta } = await sb.rpc("contar_ia", { tipo: "pergunta", quantos: 1 });
+    // Limite mensal do controle, contado no banco (banco/025-acessos.sql).
+    const { data: cabe, error: semConta } = await sb.rpc("contar_ia", { controle: String(corpo.controle), tipo: "pergunta", quantos: 1 });
     if (semConta) throw new Error("limite de IA");
     if (!cabe) return resp({ erro: "Você já usou as perguntas deste mês. No mês que vem dá para perguntar de novo." }, 429);
 
