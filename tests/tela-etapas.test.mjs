@@ -7,7 +7,7 @@ try {
     const [p, e] = await abrir('dono', w), painel = p.locator('.duas-etapas'), codigo = p.getByLabel('Código de 6 números'), J = p.locator('#janela');
     // Ativar: sem guardar a chave ou com código errado, não ativa. Uma tentativa largada no meio não atrapalha a seguinte.
     await aba(p, 'Ajuda'); await painel.scrollIntoViewIfNeeded(); await foto(p, `etapas-ajuda-${w}`); await painel.getByRole('button', { name: 'Ativar' }).click(); await codigo.waitFor(); await p.getByRole('button', { name: 'Fechar' }).click();
-    await painel.getByRole('button', { name: 'Ativar' }).click(); await codigo.waitFor(); assert.match(await p.locator('.chave-etapas').innerText(), /^([A-Z2-7]{4} ?){8}$/);
+    await painel.getByRole('button', { name: 'Ativar' }).click(); await codigo.waitFor(); assert.equal(await p.evaluate(() => EMISSOR), 'fynance by Ynfra.pro'); assert.match(await p.locator('.chave-etapas').innerText(), /^([A-Z2-7]{4} ?){8}$/);
     assert.ok(await p.locator('.qr-etapas').evaluate((i) => i.decode().then(() => i.naturalWidth > 0))); for (const i of await J.locator('img.logo').all()) assert.ok(await i.evaluate((x) => x.decode().then(() => x.naturalWidth > 0)));
     for (const t of ['claro', 'escuro']) { await p.evaluate((x) => TEMA.definir(x), t); await foto(p, `etapas-ativar-${w}-${t}`); }
     await codigo.fill('123456'); await J.getByRole('button', { name: 'Ativar' }).click(); assert.equal(await p.evaluate(() => F.nivel), 'aal1');

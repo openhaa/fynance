@@ -34,7 +34,7 @@ export function painelEtapas(E, { abrirJanela, fechar, desenhar, avisar, tentar,
 
 // Depois da senha. "seguir" abre o site ou, na recuperação, a tela de senha nova.
 export function telaCodigo({ porta, formulario, campo, enviarBtn, sair, seguir }) {
-  porta('Código de acesso', 'Abra o aplicativo de códigos do seu celular e digite o número que aparece para o Fynance.',
+  porta('Código de acesso', `Abra o aplicativo de códigos do seu celular e digite o número que aparece em "${db.NOME_NO_APP}".`,
     formulario(async (d) => { await db.enviarCodigo(d.codigo); await seguir(); }, campoCodigo(campo), enviarBtn('Entrar')),
     h('details', {}, h('summary', {}, 'Perdeu o celular?'), h('p', { class: 'fraco' }, 'Instale um aplicativo de códigos em outro aparelho e adicione a chave que você guardou ao ativar. Os códigos voltam na hora. Sem a chave, peça a quem administra o Fynance para desativar as duas etapas da sua conta.')),
     h('div', { class: 'acoes trocas' }, h('button', { type: 'button', class: 'link', onclick: sair }, 'Voltar para o começo')));
