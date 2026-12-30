@@ -3,6 +3,9 @@ create role anon; create role authenticated; create role service_role;
 create schema auth;
 create table auth.users (id uuid primary key, email text, email_confirmed_at timestamptz, confirmation_sent_at timestamptz);
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('t.uid', true), '')::uuid $$;
+create function auth.jwt() returns jsonb language sql stable as $$ select jsonb_build_object('sub', auth.uid(), 'aal', coalesce(nullif(current_setting('t.aal', true), ''), 'aal1')) $$;
+create table auth.mfa_factors (id uuid primary key default gen_random_uuid(), user_id uuid not null references auth.users on delete cascade, status text not null);
+create index on auth.mfa_factors (user_id);
 grant usage on schema auth, public to authenticated, anon;
 \i banco/001-base.sql
 \i banco/002-funcoes.sql
@@ -38,6 +41,7 @@ insert into public.ganhos (controle_id, id_externo, data, local, descricao, valo
 \i banco/024-cartoes-e-faturas.sql
 \i banco/025-acessos.sql
 \i banco/026-contagem-antiga.sql
+\i banco/027-duas-etapas.sql
 create function pg_temp.igual(o text, a anyelement, b anyelement) returns void language plpgsql as $$
 begin if a is distinct from b then raise exception 'FALHOU %: % <> %', o, a, b; end if; raise notice 'ok %', o; end $$;
 create function pg_temp.falha(o text, q text) returns void language plpgsql as $$
@@ -459,3 +463,29 @@ select pg_temp.sou(8); insert into public.empresas values (:conv, '1122233300018
 with x as (update public.empresas set nome = 'Trocada' where controle_id = :conv returning 1) select pg_temp.igual('lançador não renomeia empresa', (select count(*) from x), 0::bigint);
 select pg_temp.falha('lançador regrava empresa', $$insert into public.empresas values ('10000000-0000-0000-0000-000000000009', '11222333000181', 'LOJA LTDA', null, 'Trocada') on conflict (controle_id, cnpj) do update set nome = excluded.nome$$);
 select pg_temp.sou(1); with x as (update public.empresas set nome = 'Certa' where controle_id = :conv returning 1) select pg_temp.igual('dono renomeia empresa', (select count(*) from x), 1::bigint);
+-- Duas etapas: com o fator confirmado, só a sessão que digitou o código chega aos dados.
+reset role;
+select pg_temp.igual('toda função do site confere as duas etapas', (select coalesce(string_agg(p.oid::regprocedure::text, ', '), '') from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prosecdef and has_function_privilege('authenticated', p.oid, 'execute') and p.prosrc !~ 'begin\s+perform private\.exige_etapas\(\);'), '');
+select pg_temp.igual('toda tabela do site tem a regra das duas etapas', (select coalesce(string_agg(c.relname, ', '), '') from pg_class c
+  where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and not (c.relrowsecurity and exists (select 1 from pg_policies l where l.schemaname = 'public' and l.tablename = c.relname and l.permissive = 'RESTRICTIVE' and l.cmd = 'ALL' and concat(l.qual, l.with_check) ~ 'duas_etapas_ok.*duas_etapas_ok'))), '');
+insert into auth.mfa_factors (user_id, status) values ('00000000-0000-0000-0000-000000000001', 'unverified');
+set role authenticated; select pg_temp.sou(1);
+select pg_temp.igual('fator pela metade não bloqueia', (select count(*) > 0 from public.gastos), true);
+reset role; update auth.mfa_factors set status = 'verified'; set role authenticated;
+do $$ declare t text; n bigint; begin
+  for t in select tablename from pg_tables where schemaname = 'public' union all select 'movimentos' loop
+    execute format('select count(*) from public.%I', t) into n; perform pg_temp.igual('sem código não lê ' || t, n, 0::bigint);
+  end loop;
+end $$;
+select pg_temp.falha('sem código: inserir', $$insert into public.gastos (controle_id, data, local, descricao, valor_unitario, categoria) values ('10000000-0000-0000-0000-000000000001', current_date, 'X', 'X', 1, 'X')$$);
+with x as (delete from public.gastos returning 1) select pg_temp.igual('sem código não apaga', (select count(*) from x), 0::bigint);
+select pg_temp.falha('sem código: iniciar', 'select public.iniciar()'); select pg_temp.falha('sem código: convite de conta', 'select public.criar_convite()'); select pg_temp.falha('sem código: listar convites', 'select * from public.listar_convites()');
+select pg_temp.falha('sem código: aceitar convite', $$select public.aceitar_convite('x')$$); select pg_temp.falha('sem código: coletar', $$select public.coletar_dryver('10000000-0000-0000-0000-000000000001', '{}')$$);
+select pg_temp.falha('sem código: contar IA', $$select public.contar_ia('10000000-0000-0000-0000-000000000001', 'foto', 1)$$); select pg_temp.falha('sem código: ler fatores', 'select * from auth.mfa_factors');
+select set_config('t.aal', 'aal2', false);
+select pg_temp.igual('com código lê', (select count(*) > 0 from public.gastos), true); select pg_temp.igual('com código inicia', (public.iniciar() ->> 'gestor')::boolean, true);
+select set_config('t.aal', '', false); select pg_temp.sou(2);
+select pg_temp.igual('fator de um não afeta outro', public.iniciar() is not null, true);
+-- Celular perdido: quem administra remove o fator e a senha volta a bastar.
+reset role; delete from auth.mfa_factors; set role authenticated; select pg_temp.sou(1);
+select pg_temp.igual('sem fator volta a entrar só com a senha', (select count(*) > 0 from public.gastos), true);

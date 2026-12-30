@@ -22,3 +22,4 @@ rm copia.sql
 ```
 
 3. Troque o endereço e a chave pública em `config.js`, publique as funções e recrie os segredos.
+4. A verificação em duas etapas não vem na cópia. Quem usava entra só com a senha e ativa de novo em Ajuda.

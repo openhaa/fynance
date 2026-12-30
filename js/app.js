@@ -27,6 +27,7 @@ import { decodificar, FOLGA, lerCSVBanco, lerOFX, semRepetidos } from './extrato
 import { coletarSozinha, painelBancos } from './tela-bancos.js';
 import { abrirNota, notaPendente } from './tela-nota.js';
 import * as dryver from './dryver.js';
+import { telaCodigo } from './duas-etapas.js';
 import { logo, logoDe } from './logos.js';
 import { daMesmaNota } from './notas.js';
 import { campoTags } from './campo-tags.js';
@@ -53,7 +54,7 @@ function avisar(msg, erro = false) {
 }
 async function tentar(fn, botao, falhar = (m) => avisar(m, true)) {
   if (botao) { botao.disabled = true; botao.setAttribute('aria-busy', 'true'); }
-  try { return await fn(); } catch (e) { falhar(e.message || String(e)); } finally { if (botao) { botao.disabled = false; botao.removeAttribute('aria-busy'); } }
+  try { return await fn(); } catch (e) { if (db.faltouCodigo(e)) await tentar(abrir); else falhar(e.message || String(e)); } finally { if (botao) { botao.disabled = false; botao.removeAttribute('aria-busy'); } }
 }
 // O erro aparece dentro do formulário, junto do botão.
 const formulario = (enviar, ...filhos) => {
@@ -108,12 +109,23 @@ function telaNovaSenha() {
   }, campo('Nova senha', 'senha', { type: 'password', required: true, minlength: 10, autocomplete: 'new-password' }), enviarBtn('Salvar')));
 }
 
+function pedirCodigo(seguir = abrir) {
+  E.atual = null; janela.close();
+  telaCodigo({ porta, formulario, campo, enviarBtn, seguir, sair: () => tentar(async () => { await dryver.desconectar(); await db.sairDaqui(); location.reload(); }) });
+}
+
 // ---------- carga ----------
 async function abrir() {
   E.usuario = await db.sessao();
   if (!E.usuario) return telaEntrada();
+  if (await db.faltaCodigo()) return pedirCodigo();
   carregarPreferencias(E.usuario);
-  E.acesso = await db.rpc('iniciar');
+  try { E.acesso = await db.rpc('iniciar'); } catch (e) {
+    // As duas etapas foram ativadas em outro aparelho enquanto este estava aberto.
+    if (!db.faltouCodigo(e)) throw e;
+    if (!await db.acessoEncerrado()) return pedirCodigo();
+    E.atual = null; janela.close(); await db.sairDaqui(); telaEntrada(); avisar('As duas etapas foram ativadas em outro aparelho. Entre de novo.'); return;
+  }
   const convite = localStorage.getItem(CHAVE_CONVITE);
   if (convite) {
     localStorage.removeItem(CHAVE_CONVITE);
@@ -159,7 +171,7 @@ function marcarRepasses(repasses, gastos, movs) {
   if (de.size) { for (const g of gastos) if (de.has(g.transacao_id)) g.dinheiro_de = de.get(g.transacao_id); for (const m of movs) if (!m.detalhado && de.has(m.id)) m.dinheiro_de = de.get(m.id); }
 }
 const paraConferir = () => E.transacoes.length + E.sugestoes.length;
-async function recarregar() { app.setAttribute('aria-busy', 'true'); try { await carregar(); } finally { app.removeAttribute('aria-busy'); } desenhar(); }
+async function recarregar() { app.setAttribute('aria-busy', 'true'); try { await carregar(); } finally { app.removeAttribute('aria-busy'); } if (!E.membros.length) return abrir(); desenhar(); }
 
 // ---------- telas ----------
 const pecas = () => ({ sugestoes, cabecalho, seletorMes, irPara, desenhar, abrirJanela, fechar: () => janela.close(), formulario, campo, escolha, enviarBtn, avisar, tentar, recarregar, perguntar: () => janelaPerguntar(E, { abrirJanela, formulario, enviarBtn }) });
@@ -604,7 +616,10 @@ function telaPessoas() {
 
 guardarConvite();
 let trocando = false;
-db.aoMudar((ev) => { if (ev === 'PASSWORD_RECOVERY') { trocando = true; telaNovaSenha(); } });
+db.aoMudar((ev) => { if (ev !== 'PASSWORD_RECOVERY') return; trocando = true;
+  // Com duas etapas, a senha nova também exige o código. Fora do aviso, porque o Supabase não aceita outra chamada dentro dele.
+  setTimeout(() => tentar(async () => { if (await db.faltaCodigo()) pedirCodigo(telaNovaSenha); else telaNovaSenha(); }));
+});
 tentar(async () => {
   try { const u = await db.sessao(); if (trocando) return; if (u) await abrir(); else telaEntrada(); }
   catch (e) { porta('Não consegui abrir', e.message, h('button', { class: 'forte', onclick: () => location.reload() }, 'Tentar de novo')); }

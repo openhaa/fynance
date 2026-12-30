@@ -6,6 +6,11 @@ Controle financeiro familiar, item a item. Site estático (GitHub Pages) com log
 Cada controle pertence a quem o criou. O dono convida pessoas como administrador, só lançamento ou só leitura. Convites ainda não usados aparecem em Pessoas e podem ser cancelados; os de quem sai ou deixa de ser administrador são apagados.
 As regras ficam no banco (`banco/`), com RLS em todas as tabelas. O repositório é público: nunca envie planilhas, extratos ou chaves secretas.
 
+## Verificação em duas etapas
+Cada pessoa ativa se quiser, em **Ajuda** (`js/duas-etapas.js`). Ao entrar, o site pede também o código de um aplicativo autenticador. Ativar encerra o acesso dos outros aparelhos.
+O banco também exige o código (`banco/027-duas-etapas.sql`): há uma regra restritiva em cada tabela, e cada função chamada pelo site começa com `private.exige_etapas()`. Tabela ou função nova precisa do mesmo, e `tests/banco.sql` acusa quando falta. As Edge Functions leem o papel no banco com o acesso da pessoa, então seguem a mesma regra.
+Perdeu o celular: a chave mostrada ao ativar recria os códigos em outro aparelho. Sem a chave, quem administra o projeto confirma que é mesmo a pessoa e remove o fator no painel do Supabase, em Authentication > Users.
+
 ## Quem está começando
 - **Conta:** quem recebe o convite cria a conta com e-mail e senha, sem mensagem de confirmação (`supabase/functions/criar-conta`, publicada com `verify_jwt` desligado). Recuperar a senha ainda depende de um SMTP próprio no Supabase, porque o e-mail padrão só chega a quem é da equipe do projeto.
 - **Modo simples:** menu curto, formulário com o essencial e três primeiros passos no Resumo. A tela Ajuda troca de modo, liga uma tela por vez e aumenta as letras (`js/tela-ajuda.js`). A escolha fica na conta da pessoa (`js/preferencias.js`).
@@ -72,7 +77,7 @@ Os logos das instituições ficam em `assets/logos` e a busca pelo nome, em `js/
 
 ## Testes
 - `node --test tests/regras.test.mjs tests/metricas.test.mjs tests/dryver.test.mjs tests/notas.test.mjs tests/painel.test.mjs tests/bancos.test.mjs tests/tags.test.mjs tests/logos.test.mjs tests/faturas.test.mjs tests/avisos.test.mjs`
-- `node tests/tela.test.mjs`, `node tests/tela-painel.test.mjs`, `node tests/tela-cartoes.test.mjs` e `node tests/tela-iniciante.test.mjs` (precisam do Playwright)
+- `node tests/tela.test.mjs`, `node tests/tela-painel.test.mjs`, `node tests/tela-cartoes.test.mjs`, `node tests/tela-iniciante.test.mjs` e `node tests/tela-etapas.test.mjs` (precisam do Playwright)
 - `psql -f tests/banco.sql` em um Postgres 16 vazio e descartável
 
 Inspirado no [broke](https://github.com/nextwork-projects/broke), da NextWork.

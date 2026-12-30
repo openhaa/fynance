@@ -68,7 +68,8 @@ export const PASSOS = {
     { id: 'pe-3', alvo: '.contas-cartoes', titulo: 'Contas e cartões', texto: 'Opcional. Serve para dizer quem pagou e com qual banco. Escreva só o nome, nunca o número nem a senha.' }] },
   ajuda: { passos: [
     { id: 'aj-1', alvo: '.modos', titulo: 'Simples ou completo', texto: 'O simples mostra só o básico. Você pode trocar quando quiser, sem perder nada.' },
-    { id: 'aj-2', alvo: '.funcoes', titulo: 'Ligue uma tela por vez', texto: 'Aqui está para que serve cada tela. No modo simples, ligue só as que quiser usar.' }] },
+    { id: 'aj-2', alvo: '.funcoes', titulo: 'Ligue uma tela por vez', texto: 'Aqui está para que serve cada tela. No modo simples, ligue só as que quiser usar.' },
+    { id: 'aj-3', alvo: '.duas-etapas', titulo: 'Proteja a sua conta', texto: 'Com as duas etapas, só entra quem tem a senha e o seu celular. É opcional e leva uns dois minutos.' }] },
 
   // Janelas
   lancar: { janela: true, passos: [
@@ -99,8 +100,11 @@ export const PASSOS = {
     { id: 'ne-2', alvo: 'form [name=situacao]', titulo: 'Anote o que combinaram', texto: 'Guarde cada proposta para comparar. Ao fechar o acordo, a dívida passa a valer o novo valor.' }] },
   perguntar: { janela: true, passos: [
     { id: 'pi-1', alvo: ['.ideias', 'textarea'], titulo: 'Sem saber o que perguntar?', texto: 'Toque em uma destas ideias ou escreva como se falasse com alguém. A resposta pode errar, então confira.' }] },
+  etapas: { janela: true, passos: [
+    { id: 'et-1', alvo: '.qr-etapas', titulo: 'Leia com o aplicativo', texto: 'Ele passa a mostrar um número de 6 dígitos para o Fynance. É esse número que você digita no fim.' },
+    { id: 'et-2', alvo: '.chave-etapas', titulo: 'Guarde esta chave', texto: 'Se perder o celular, ela recria os códigos em outro aparelho. Não mande para ninguém.' }] },
   meta: { janela: true, passos: [
     { id: 'mt-1', alvo: '[name=prazo]', titulo: 'Até quando?', texto: 'Com a data, o Fynance calcula quanto guardar por mês. Sem data, ele mostra só quanto falta.' }] },
 };
 // Janela que tem explicação, pelo título.
-export const GUIA_DA_JANELA = { 'Lançar gasto': 'lancar', 'Lançar ganho': 'ganho', 'Ler nota': 'nota', 'Conferir notas': 'conferirNota', 'Pagar conta': 'pagar', 'Lançar dívida': 'divida', 'Negociar dívida': 'negociar', 'Perguntar à IA': 'perguntar', 'Nova meta': 'meta' };
+export const GUIA_DA_JANELA = { 'Lançar gasto': 'lancar', 'Lançar ganho': 'ganho', 'Ler nota': 'nota', 'Conferir notas': 'conferirNota', 'Pagar conta': 'pagar', 'Lançar dívida': 'divida', 'Negociar dívida': 'negociar', 'Perguntar à IA': 'perguntar', 'Nova meta': 'meta', 'Ativar duas etapas': 'etapas' };
