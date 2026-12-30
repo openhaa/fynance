@@ -18,7 +18,7 @@ async function trancar(dados: ArrayBuffer, senha: string) {
   return new Blob([texto.encode("Salted__"), sal, await crypto.subtle.encrypt({ name: "AES-CBC", iv: bits.slice(32) }, chave, dados)]);
 }
 
-type Tabela = { nome: string; fora: boolean; colunas: string; tipos: string };
+type Tabela = { nome: string; fora: boolean; colunas: string; tipos: string; linha: string };
 
 async function copiar(url: string) {
   const sql = postgres(url, { max: 1, prepare: false, connect_timeout: 15, idle_timeout: 5 });
@@ -29,7 +29,8 @@ async function copiar(url: string) {
       const tabelas = await t<Tabela[]>`
         select format('%I.%I', n.nspname, c.relname) nome, n.nspname = 'auth' fora,
           string_agg(format('%I', a.attname), ', ' order by a.attnum) colunas,
-          string_agg(format('%I %s', a.attname, format_type(a.atttypid, a.atttypmod)), ', ' order by a.attnum) tipos
+          string_agg(format('%I %s', a.attname, format_type(a.atttypid, a.atttypmod)), ', ' order by a.attnum) tipos,
+          string_agg(format('case when %1$I is null then chr(92) || ''N'' else replace(replace(replace(replace(format(''%%s'', %1$I), chr(92), chr(92) || chr(92)), chr(9), chr(92) || ''t''), chr(10), chr(92) || ''n''), chr(13), chr(92) || ''r'') end', a.attname), ' || chr(9) || ' order by a.attnum) linha
         from pg_class c join pg_namespace n on n.oid = c.relnamespace join pg_attribute a on a.attrelid = c.oid
         where c.relkind = 'r' and a.attnum > 0 and not a.attisdropped and a.attgenerated = ''
           and (n.nspname in ('public', 'private') or (n.nspname = 'auth' and c.relname in ('users', 'identities')))
@@ -48,8 +49,9 @@ truncate ${nossas.map((x) => x.nome).join(", ")};
       let linhas = 0;
       for (const x of tabelas) {
         await por(`copy ${x.nome} (${x.colunas}) from stdin;\n`);
-        const fluxo = await t.unsafe(`copy ${x.nome} (${x.colunas}) to stdout`).readable();
-        for await (const parte of fluxo) { for (const b of parte) if (b === 10) linhas++; await w.write(new Uint8Array(parte)); }
+        // Mesmo texto do "copy to stdout", montado no banco: a leitura em fluxo da biblioteca travava às vezes no meio.
+        const partes = await t.unsafe<{ n: number; dados: string }[]>(`select count(*)::int n, string_agg(l, chr(10)) || chr(10) dados from (select ${x.linha} l, row_number() over () / 1000 b from ${x.nome}) q group by b`);
+        for (const p of partes) { linhas += p.n; await por(p.dados); }
         await por("\\.\n");
       }
       await por("commit;\n");
